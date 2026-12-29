@@ -635,3 +635,22 @@ func TestRunListProjectEmptyHeading(t *testing.T) {
 		t.Error("task should appear")
 	}
 }
+
+func TestReplayHistoryAppliesNotePatches(t *testing.T) {
+	items := replayHistory([]map[string]any{
+		makeTask("task", "Task", func(fields map[string]any) {
+			fields[dongxi.FieldNote] = dongxi.NewNote("🙂 old")
+		}),
+		{"task": map[string]any{
+			dongxi.CommitKeyType: int(dongxi.ItemTypeModify),
+			dongxi.CommitKeyPayload: map[string]any{
+				dongxi.FieldNote: map[string]any{"ps": []any{
+					map[string]any{"p": 3, "l": 3, "r": "new"},
+				}},
+			},
+		}},
+	})
+	if got := dongxi.NoteText(items[0].fields[dongxi.FieldNote]); got != "🙂 new" {
+		t.Fatalf("note after patch = %q, want %q", got, "🙂 new")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -319,11 +320,11 @@ type replayedItem struct {
 	fields map[string]any
 }
 
-// replayHistory replays all commits to get the current state of all items.
 func (item replayedItem) isTaskEntity() bool {
 	return item.entity == string(dongxi.EntityTask) || item.entity == string(dongxi.EntityTask7)
 }
 
+// replayHistory replays all commits to get the current state of all items.
 func replayHistory(commits []map[string]any) []replayedItem {
 	state := map[string]*replayedItem{}
 	var order []string
@@ -338,16 +339,19 @@ func replayHistory(commits []map[string]any) []replayedItem {
 			case dongxi.ItemTypeCreate:
 				p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
 				entity, _ := val[dongxi.CommitKeyEntity].(string)
-				state[uuid] = &replayedItem{
-					uuid:   uuid,
-					entity: entity,
-					fields: copyMap(p),
+				fields := copyMap(p)
+				if note, ok := fields[dongxi.FieldNote]; ok {
+					fields[dongxi.FieldNote] = replayNote(nil, note)
 				}
+				state[uuid] = &replayedItem{uuid: uuid, entity: entity, fields: fields}
 				order = append(order, uuid)
 			case dongxi.ItemTypeModify:
 				if item, ok := state[uuid]; ok {
 					p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
 					for k, v := range p {
+						if k == dongxi.FieldNote {
+							v = replayNote(item.fields[k], v)
+						}
 						item.fields[k] = v
 					}
 				}
@@ -364,6 +368,32 @@ func replayHistory(commits []map[string]any) []replayedItem {
 		}
 	}
 	return result
+}
+
+// replayNote resolves Things note changes that carry replacement patches
+// instead of a complete note string.
+func replayNote(previous, incoming any) any {
+	note, _ := incoming.(map[string]any)
+	patches, ok := note["ps"].([]any)
+	if !ok {
+		return incoming
+	}
+	text := utf16.Encode([]rune(dongxi.NoteText(previous)))
+	for _, raw := range patches {
+		patch, ok := raw.(map[string]any)
+		if !ok {
+			return previous
+		}
+		replacement, ok := patch["r"].(string)
+		start, length := toInt(patch["p"]), toInt(patch["l"])
+		if !ok || start < 0 || start > len(text) || length < 0 || length > len(text)-start {
+			return previous
+		}
+		next := append([]uint16{}, text[:start]...)
+		next = append(next, utf16.Encode([]rune(replacement))...)
+		text = append(next, text[start+length:]...)
+	}
+	return dongxi.NewNote(string(utf16.Decode(text)))
 }
 
 func copyMap(m map[string]any) map[string]any {

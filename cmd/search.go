@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/kern/dongxi/dongxi"
@@ -30,6 +31,8 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	query := strings.ToLower(strings.Join(args, " "))
 
 	var filtered []replayedItem
+	seen := make(map[string]bool)
+	checklistMatches := make(map[string][]replayedItem)
 	for _, item := range s.items {
 		checklist := item.entity == string(dongxi.EntityChecklistItem)
 		namedList := item.entity == string(dongxi.EntityArea) || item.entity == string(dongxi.EntityTag)
@@ -61,13 +64,54 @@ func runSearch(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		filtered = append(filtered, item)
+		if checklist {
+			parent := s.byUUID[firstString(item.fields[dongxi.FieldTaskIDs])]
+			if parent == nil || !parent.isTaskEntity() {
+				continue
+			}
+			checklistMatches[parent.uuid] = append(checklistMatches[parent.uuid], item)
+			item = *parent
+		}
+		if !seen[item.uuid] {
+			seen[item.uuid] = true
+			filtered = append(filtered, item)
+		}
 	}
+
+	sort.SliceStable(filtered, func(i, j int) bool {
+		a, b := filtered[i], filtered[j]
+		openA := dongxi.TaskStatus(toInt(a.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen
+		openB := dongxi.TaskStatus(toInt(b.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen
+		if openA != openB {
+			return openA
+		}
+		field := dongxi.FieldStopDate
+		if openA {
+			titleA, titleB := strings.ToLower(toStr(a.fields[dongxi.FieldTitle])), strings.ToLower(toStr(b.fields[dongxi.FieldTitle]))
+			for _, match := range []func(string, string) bool{strings.EqualFold, strings.HasPrefix, strings.Contains} {
+				if match(titleA, query) != match(titleB, query) {
+					return match(titleA, query)
+				}
+			}
+			field = dongxi.FieldModificationDate
+		}
+		dateA, dateB := toFloat(a.fields[field]), toFloat(b.fields[field])
+		if dateA != dateB {
+			return dateA > dateB
+		}
+		return a.uuid < b.uuid
+	})
 
 	if flagJSON {
 		out := []ItemOutput{}
 		for _, item := range filtered {
-			out = append(out, s.itemToOutput(&item))
+			row := s.itemToOutput(&item)
+			matches := checklistMatches[item.uuid]
+			sortByIndex(matches)
+			for _, match := range matches {
+				row.Checklist = append(row.Checklist, s.itemToOutput(&match))
+			}
+			out = append(out, row)
 		}
 		return printJSON(out)
 	}
@@ -91,8 +135,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		}
 		typePrefix := ""
 		switch {
-		case item.entity == string(dongxi.EntityChecklistItem):
-			typePrefix = "(checklist) "
 		case item.entity == string(dongxi.EntityArea):
 			typePrefix = "(area) "
 		case item.entity == string(dongxi.EntityTag):
@@ -101,6 +143,11 @@ func runSearch(cmd *cobra.Command, args []string) error {
 			typePrefix = "(project) "
 		}
 		fmt.Printf("  %s%s%s  [%s]\n", typePrefix, title, status, item.uuid)
+		matches := checklistMatches[item.uuid]
+		sortByIndex(matches)
+		for _, match := range matches {
+			fmt.Printf("    (checklist) %s\n", toStr(match.fields[dongxi.FieldTitle]))
+		}
 	}
 
 	if len(filtered) == 0 {
