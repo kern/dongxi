@@ -98,6 +98,8 @@ func runExport(cmd *cobra.Command, args []string) error {
 	switch {
 	case exportType == "tags":
 		items, _ = sortTagHierarchy(items)
+	case exportType == "projects" && filter == "open":
+		s.sortSidebarList(items)
 	case exportType == "areas" && filter == "open":
 		sortByIndex(items)
 	case filter == "trash":

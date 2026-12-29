@@ -550,12 +550,20 @@ func (s *thingsState) sortSidebarList(items []replayedItem) {
 			if areaA == nil || areaB == nil {
 				return areaA == nil
 			}
-			return toInt(areaA.fields[dongxi.FieldIndex]) < toInt(areaB.fields[dongxi.FieldIndex])
+			indexA, indexB := toInt(areaA.fields[dongxi.FieldIndex]), toInt(areaB.fields[dongxi.FieldIndex])
+			if indexA != indexB {
+				return indexA < indexB
+			}
+			return areaA.uuid < areaB.uuid
 		}
 		kindA, kindB := toInt(a[dongxi.FieldType]), toInt(b[dongxi.FieldType])
 		if kindA != kindB {
 			return kindA == int(dongxi.TaskTypeProject)
 		}
-		return toInt(a[dongxi.FieldIndex]) < toInt(b[dongxi.FieldIndex])
+		indexA, indexB := toInt(a[dongxi.FieldIndex]), toInt(b[dongxi.FieldIndex])
+		if indexA != indexB {
+			return indexA < indexB
+		}
+		return items[i].uuid < items[j].uuid
 	})
 }
