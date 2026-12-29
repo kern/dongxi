@@ -95,10 +95,14 @@ func runExport(cmd *cobra.Command, args []string) error {
 		items = append(items, *item)
 	}
 
-	switch filter {
-	case "trash":
+	switch {
+	case exportType == "tags":
+		items, _ = sortTagHierarchy(items)
+	case exportType == "areas" && filter == "open":
+		sortByIndex(items)
+	case filter == "trash":
 		sortByNewestField(items, dongxi.FieldModificationDate)
-	case "completed":
+	case filter == "completed":
 		sortByNewestField(items, dongxi.FieldStopDate)
 	default:
 		sort.Slice(items, func(i, j int) bool {
