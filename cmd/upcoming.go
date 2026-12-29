@@ -27,20 +27,20 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 	if flagJSON {
 		type upcomingRow struct {
 			ItemOutput
-			Projected            bool `json:"projected,omitempty"`
 			WaitingForCompletion bool `json:"waiting_for_completion,omitempty"`
 		}
 		out := []upcomingRow{}
 		for _, t := range tasks {
 			item := s.itemToOutput(t.item)
 			if t.projected {
+				item.Projected = true
 				item.Destination = "upcoming"
 				item.Scheduled = time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
 				if t.deadline > 0 {
 					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
 				}
 			}
-			out = append(out, upcomingRow{ItemOutput: item, Projected: t.projected, WaitingForCompletion: t.repeating})
+			out = append(out, upcomingRow{ItemOutput: item, WaitingForCompletion: t.repeating})
 		}
 		return printJSON(out)
 	}

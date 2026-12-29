@@ -237,7 +237,7 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 
 - `list --filter all` returns open to-dos. Use `--filter any-status` for open, completed, and cancelled to-dos outside Trash. `projects` shows active projects, `projects --filter open` also includes Someday, `projects --filter logged` shows completed and cancelled projects, and `projects --filter all` includes all non-trashed projects.
 - `query --repeating` lists active repeat templates. Use `--no-area`, `--no-project`, or `--no-tags` for unassigned to-dos. A project’s area counts as the to-do’s area, and tag tests use direct assignments.
-- `query --overdue` selects open to-dos due before today. `query --due-soon` selects open to-dos due today or in the next seven days. Scheduled and deadline ranges are independent.
+- `query --overdue` selects open to-dos due before today. `query --due-soon` selects open to-dos due today or in the next seven days, including projected repeats. Use `query --deadline-view` for all open to-dos with deadlines in date order. Scheduled and deadline ranges are independent.
 - Date ranges include the date supplied to `--*-after` and exclude the date supplied to `--*-before`. Closure date bounds use local time.
 - `logbook --group-by year` or `--group-by area` reports completed and cancelled to-do counts separately. Both accept `--closed-after` and `--closed-before`.
 - `tags` counts directly tagged to-dos by status. `tags --items` includes the underlying rows. `task_count` is the open, untrashed count.

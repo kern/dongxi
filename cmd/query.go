@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ var (
 	flagQueryClosedAfter     string
 	flagQueryOverdue         bool
 	flagQueryDueSoon         bool
+	flagQueryDeadlineView    bool
 	flagQueryCount           bool
 	flagQueryIncludeTrashed  bool
 )
@@ -88,7 +90,8 @@ func init() {
 	queryCmd.Flags().StringVar(&flagQueryClosedBefore, "closed-before", "", "Closed before local date, exclusive (YYYY-MM-DD)")
 	queryCmd.Flags().StringVar(&flagQueryClosedAfter, "closed-after", "", "Closed on or after local date, inclusive (YYYY-MM-DD)")
 	queryCmd.Flags().BoolVar(&flagQueryOverdue, "overdue", false, "Only open to-dos with a deadline before today")
-	queryCmd.Flags().BoolVar(&flagQueryDueSoon, "due-soon", false, "Only open to-dos due today or in the next seven days")
+	queryCmd.Flags().BoolVar(&flagQueryDueSoon, "due-soon", false, "Open to-dos due today or in the next seven days, including projected repeats")
+	queryCmd.Flags().BoolVar(&flagQueryDeadlineView, "deadline-view", false, "Open to-dos with deadlines, including projected repeats")
 	queryCmd.Flags().BoolVar(&flagQueryCount, "count", false, "Just print the count")
 	queryCmd.Flags().BoolVar(&flagQueryIncludeTrashed, "include-trashed", false, "Include trashed items")
 }
@@ -185,9 +188,24 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("tags do not support project, area, completed, or cancelled filters")
 	}
 
+	deadlineView := flagQueryDeadlineView || flagQueryDueSoon || flagQueryOverdue
+	projected := make(map[string]scheduledTask)
+	if flagQueryDeadlineView || flagQueryDueSoon {
+		for _, occurrence := range s.upcomingTasks(now) {
+			if occurrence.projected && occurrence.deadline > 0 {
+				projected[occurrence.uuid] = occurrence
+			}
+		}
+	}
+
 	var filtered []replayedItem
 items:
 	for _, item := range s.items {
+		if occurrence, ok := projected[item.uuid]; ok {
+			item.fields = copyMap(item.fields)
+			item.fields[dongxi.FieldScheduledDate] = occurrence.sortDate
+			item.fields[dongxi.FieldDeadline] = occurrence.deadline
+		}
 		// Type filter.
 		if !queryMatchesType(item, flagQueryType) {
 			continue
@@ -298,8 +316,9 @@ items:
 			continue
 		}
 		deadline := taskDeadline(item.fields)
-		if flagQueryOverdue && (!todo || !open || trashed || deadline <= 0 || deadline >= float64(today.Unix())) ||
-			flagQueryDueSoon && (!todo || !open || trashed || deadline < float64(today.Unix()) || deadline >= float64(today.AddDate(0, 0, 8).Unix())) {
+		if deadlineView && (!todo || !open || trashed || deadline <= 0) ||
+			flagQueryOverdue && deadline >= float64(today.Unix()) ||
+			flagQueryDueSoon && (deadline < float64(today.Unix()) || deadline >= float64(today.AddDate(0, 0, 8).Unix())) {
 			continue
 		}
 
@@ -360,7 +379,16 @@ items:
 		return nil
 	}
 
-	if flagQueryDestination == "today" || flagQueryDestination == "evening" {
+	if deadlineView {
+		sort.SliceStable(filtered, func(i, j int) bool {
+			a, b := filtered[i], filtered[j]
+			deadlineA, deadlineB := taskDeadline(a.fields), taskDeadline(b.fields)
+			if deadlineA != deadlineB {
+				return deadlineA < deadlineB
+			}
+			return a.uuid < b.uuid
+		})
+	} else if flagQueryDestination == "today" || flagQueryDestination == "evening" {
 		s.sortToday(filtered)
 	}
 
@@ -368,7 +396,12 @@ items:
 	if flagJSON {
 		out := []ItemOutput{}
 		for _, item := range filtered {
-			out = append(out, s.itemToOutput(&item))
+			row := s.itemToOutput(&item)
+			if _, ok := projected[item.uuid]; ok {
+				row.Projected = true
+				row.Destination = "upcoming"
+			}
+			out = append(out, row)
 		}
 		return printJSON(out)
 	}
@@ -392,7 +425,12 @@ items:
 		case item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading):
 			typePrefix = "(heading) "
 		}
-		fmt.Printf("  %s%s  [%s]\n", typePrefix, title, item.uuid)
+		if deadlineView {
+			date := time.Unix(int64(taskDeadline(item.fields)), 0).UTC().Format("2006-01-02")
+			fmt.Printf("  %s  %s  [%s]\n", date, title, item.uuid)
+		} else {
+			fmt.Printf("  %s%s  [%s]\n", typePrefix, title, item.uuid)
+		}
 	}
 
 	if len(filtered) == 0 {
