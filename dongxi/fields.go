@@ -81,7 +81,8 @@ const (
 // Uses: FieldTitle (tt), FieldIndex (ix), FieldSyncMeta (xx)
 // Also has: "sh" (shortcut key)
 const (
-	FieldShortcut = "sh" // string: keyboard shortcut for the tag
+	FieldShortcut     = "sh" // string: keyboard shortcut for the tag
+	FieldParentTagIDs = "pn" // []string: parent tag UUID
 )
 
 // RepeatRule field keys (nested inside FieldRepeatRule).
@@ -101,16 +102,16 @@ const (
 //	  "ts":  0,            // time shift in days (negative = remind before)
 //	}
 const (
-	RepeatVersion       = "rrv" // int: always 4
-	RepeatType          = "tp"  // int: 0=after completion, 1=fixed schedule
-	RepeatFreqUnit      = "fu"  // int: 8=monthly, 16=daily, 256=weekly
-	RepeatFreqAmount    = "fa"  // int: every N units
-	RepeatOffset        = "of"  // []map: offset array (dy=day of month, wd=weekday)
-	RepeatAnchor        = "ia"  // int64: instance anchor timestamp
-	RepeatScheduledRef  = "sr"  // int64: scheduled reference timestamp
-	RepeatEndDate       = "ed"  // int64: end date (64092211200 = never)
-	RepeatCount         = "rc"  // int: max repetitions (0 = unlimited)
-	RepeatTimeShift     = "ts"  // int: days to shift reminder (negative = before)
+	RepeatVersion      = "rrv" // int: always 4
+	RepeatType         = "tp"  // int: 0=after completion, 1=fixed schedule
+	RepeatFreqUnit     = "fu"  // int: 8=monthly, 16=daily, 256=weekly
+	RepeatFreqAmount   = "fa"  // int: every N units
+	RepeatOffset       = "of"  // []map: offset array (dy=day of month, wd=weekday)
+	RepeatAnchor       = "ia"  // int64: instance anchor timestamp
+	RepeatScheduledRef = "sr"  // int64: scheduled reference timestamp
+	RepeatEndDate      = "ed"  // int64: end date (64092211200 = never)
+	RepeatCount        = "rc"  // int: max repetitions (0 = unlimited)
+	RepeatTimeShift    = "ts"  // int: days to shift reminder (negative = before)
 )
 
 // Repeat offset keys (nested inside RepeatOffset array elements).

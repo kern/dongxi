@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kern/dongxi/dongxi"
@@ -63,7 +64,7 @@ func runTags(cmd *cobra.Command, args []string) error {
 		filtered = append(filtered, item)
 	}
 
-	sortByIndex(filtered)
+	filtered, depth := sortTagHierarchy(filtered)
 
 	counts := make(map[string]tagUsage)
 	tagItems := make(map[string][]ItemOutput)
@@ -120,7 +121,7 @@ func runTags(cmd *cobra.Command, args []string) error {
 			title += fmt.Sprintf("  (shortcut: %s)", tag.Shortcut)
 		}
 		fmt.Printf("  %s  [%s]  %d open, %d completed, %d cancelled, %d trashed\n",
-			title, tag.UUID, tag.Counts.Open, tag.Counts.Completed, tag.Counts.Cancelled, tag.Counts.Trashed)
+			strings.Repeat("  ", depth[tag.UUID])+title, tag.UUID, tag.Counts.Open, tag.Counts.Completed, tag.Counts.Cancelled, tag.Counts.Trashed)
 		if tag.Items != nil {
 			for _, item := range *tag.Items {
 				status := item.Status
@@ -138,6 +139,46 @@ func runTags(cmd *cobra.Command, args []string) error {
 		fmt.Printf("\n%d tag(s)\n", len(filtered))
 	}
 	return nil
+}
+
+// sortTagHierarchy orders each group by its sibling index and emits parents
+// immediately before their descendants, as Things does with groups expanded.
+func sortTagHierarchy(tags []replayedItem) ([]replayedItem, map[string]int) {
+	sortByIndex(tags)
+	known := make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		known[tag.uuid] = true
+	}
+	children := make(map[string][]replayedItem)
+	for _, tag := range tags {
+		parent := firstString(tag.fields[dongxi.FieldParentTagIDs])
+		if !known[parent] {
+			parent = ""
+		}
+		children[parent] = append(children[parent], tag)
+	}
+
+	ordered := make([]replayedItem, 0, len(tags))
+	depth := make(map[string]int, len(tags))
+	var visit func(replayedItem, int)
+	visit = func(tag replayedItem, level int) {
+		if _, seen := depth[tag.uuid]; seen {
+			return
+		}
+		depth[tag.uuid] = level
+		ordered = append(ordered, tag)
+		for _, child := range children[tag.uuid] {
+			visit(child, level+1)
+		}
+	}
+	for _, root := range children[""] {
+		visit(root, 0)
+	}
+	// A malformed cycle has no root. Keep its tags visible without looping.
+	for _, tag := range tags {
+		visit(tag, 0)
+	}
+	return ordered, depth
 }
 
 func runTag(cmd *cobra.Command, args []string) error {

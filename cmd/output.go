@@ -8,10 +8,12 @@ import (
 
 // ItemOutput is the JSON representation of a Things item (task, project, area, tag, checklist item).
 type ItemOutput struct {
-	UUID     string `json:"uuid"`
-	Entity   string `json:"entity"`
-	Title    string `json:"title,omitempty"`
-	Shortcut string `json:"shortcut,omitempty"`
+	UUID          string `json:"uuid"`
+	Entity        string `json:"entity"`
+	Title         string `json:"title,omitempty"`
+	Shortcut      string `json:"shortcut,omitempty"`
+	ParentTagUUID string `json:"parent_tag_uuid,omitempty"`
+	ParentTag     string `json:"parent_tag,omitempty"`
 
 	// Task/project/heading fields.
 	Type               string   `json:"type,omitempty"`
@@ -144,6 +146,10 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 	} else if item.entity == string(dongxi.EntityTag) {
 		out.Type = "tag"
 		out.Shortcut = toStr(f[dongxi.FieldShortcut])
+		out.ParentTagUUID = firstString(f[dongxi.FieldParentTagIDs])
+		if parent := s.byUUID[out.ParentTagUUID]; parent != nil && parent.entity == string(dongxi.EntityTag) {
+			out.ParentTag = toStr(parent.fields[dongxi.FieldTitle])
+		}
 	} else if item.entity == string(dongxi.EntityChecklistItem) {
 		out.Type = "checklist_item"
 		switch dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) {
