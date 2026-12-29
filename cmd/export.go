@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -76,7 +77,7 @@ func runExport(cmd *cobra.Command, args []string) error {
 	}
 
 	// Collect matching items.
-	var outputs []ItemOutput
+	var items []replayedItem
 	for i := range s.items {
 		item := &s.items[i]
 
@@ -88,7 +89,23 @@ func runExport(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		outputs = append(outputs, s.itemToOutput(item))
+		items = append(items, *item)
+	}
+
+	switch filter {
+	case "trash":
+		sortByNewestField(items, dongxi.FieldModificationDate)
+	case "completed":
+		sortByNewestField(items, dongxi.FieldStopDate)
+	default:
+		sort.Slice(items, func(i, j int) bool {
+			return items[i].uuid < items[j].uuid
+		})
+	}
+
+	var outputs []ItemOutput
+	for i := range items {
+		outputs = append(outputs, s.itemToOutput(&items[i]))
 	}
 
 	// Determine writer.
