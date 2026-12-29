@@ -25,7 +25,12 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 	tasks := s.upcomingTasks(nowFunc())
 
 	if flagJSON {
-		out := []ItemOutput{}
+		type upcomingRow struct {
+			ItemOutput
+			Projected            bool `json:"projected,omitempty"`
+			WaitingForCompletion bool `json:"waiting_for_completion,omitempty"`
+		}
+		out := []upcomingRow{}
 		for _, t := range tasks {
 			item := s.itemToOutput(t.item)
 			if t.projected {
@@ -35,7 +40,7 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
 				}
 			}
-			out = append(out, item)
+			out = append(out, upcomingRow{ItemOutput: item, Projected: t.projected, WaitingForCompletion: t.repeating})
 		}
 		return printJSON(out)
 	}
@@ -126,10 +131,7 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 		}
 
 		sr := toFloat(item.fields[dongxi.FieldScheduledDate])
-		dd := toFloat(item.fields[dongxi.FieldDeadline])
-		if dd == float64(dongxi.RepeatEndNever) {
-			dd = 0
-		}
+		dd := taskDeadline(item.fields)
 
 		title := toStr(item.fields[dongxi.FieldTitle])
 		if title == "" {
@@ -165,10 +167,17 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 		if tasks[i].repeating != tasks[j].repeating {
 			return !tasks[i].repeating
 		}
-		if tasks[i].repeating {
-			return tasks[i].sortDate > tasks[j].sortDate
+		a, b := tasks[i], tasks[j]
+		if a.repeating {
+			indexA := toInt(a.item.fields[dongxi.FieldTodayIndex])
+			indexB := toInt(b.item.fields[dongxi.FieldTodayIndex])
+			if indexA != indexB {
+				return indexA < indexB
+			}
+		} else if a.sortDate != b.sortDate {
+			return a.sortDate < b.sortDate
 		}
-		return tasks[i].sortDate < tasks[j].sortDate
+		return a.uuid < b.uuid
 	})
 
 	return tasks
