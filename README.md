@@ -233,6 +233,17 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 | `sync` | Sync with Things Cloud and report changes |
 | `reset` | Reset the Things Cloud history key |
 
+### Read-only filters and reports
+
+- `list --filter all` returns open to-dos. Use `--filter any-status` for open, completed, and cancelled to-dos outside Trash. `projects --filter all` includes all non-trashed projects.
+- `query --repeating` lists active repeat templates. Use `--no-area`, `--no-project`, or `--no-tags` for unassigned to-dos. A project’s area counts as the to-do’s area, and tag tests use direct assignments.
+- `query --overdue` selects open to-dos due before today. `query --due-soon` selects open to-dos due today or in the next seven days. Scheduled and deadline ranges are independent.
+- Date ranges include the date supplied to `--*-after` and exclude the date supplied to `--*-before`. Closure date bounds use local time.
+- `logbook --group-by year` or `--group-by area` reports completed and cancelled to-do counts separately. Both accept `--closed-after` and `--closed-before`.
+- `tags` counts directly tagged to-dos by status. `tags --items` includes the underlying rows. `task_count` is the open, untrashed count.
+- `summary --json` exposes both `someday_count` for open to-dos with the Someday destination and `someday_view_count` for visible Someday rows, including projects.
+- Exports distinguish the stored `trashed` flag, `in_trash` display membership, and `effectively_trashed` inherited exclusion. `closed_at` is status-neutral, while `completed_at` and `cancelled_at` describe their respective statuses.
+
 ### Global flags
 
 | Flag | Description |
