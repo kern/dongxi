@@ -169,7 +169,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	if showToday {
-		sortByTodayIndex(filtered)
+		s.sortToday(filtered)
 	} else {
 		sortByIndex(filtered)
 	}
@@ -346,9 +346,61 @@ func sortByIndex(items []replayedItem) {
 	})
 }
 
-// sortByTodayIndex sorts replayed items by their ti field (ascending).
-func sortByTodayIndex(items []replayedItem) {
+// sortToday follows Things' Today layout when grouping is enabled: daytime
+// before evening, then unfiled tasks and sidebar sections in their order.
+func (s *thingsState) sortToday(items []replayedItem) {
+	type position struct {
+		bucket, area, project, index, listIndex int
+		hasArea, hasProject                     bool
+		reference                               float64
+	}
+	positions := make(map[string]position, len(items))
+	for _, item := range items {
+		f := item.fields
+		p := position{
+			bucket:    toInt(f[dongxi.FieldStartBucket]),
+			reference: toFloat(f[dongxi.FieldTodayIndexRef]),
+			index:     toInt(f[dongxi.FieldTodayIndex]),
+			listIndex: toInt(f[dongxi.FieldIndex]),
+		}
+		if p.reference == 0 {
+			p.reference = toFloat(f[dongxi.FieldScheduledDate])
+		}
+		if p.bucket == 0 {
+			areaID := firstString(f[dongxi.FieldAreaIDs])
+			if project := s.projects[firstString(f[dongxi.FieldProjectIDs])]; project != nil {
+				p.hasProject = true
+				p.project = toInt(project.fields[dongxi.FieldIndex])
+				if areaID == "" {
+					areaID = firstString(project.fields[dongxi.FieldAreaIDs])
+				}
+			}
+			if area := s.areas[areaID]; area != nil {
+				p.hasArea = true
+				p.area = toInt(area.fields[dongxi.FieldIndex])
+			}
+		}
+		positions[item.uuid] = p
+	}
 	sort.SliceStable(items, func(i, j int) bool {
-		return toInt(items[i].fields[dongxi.FieldTodayIndex]) < toInt(items[j].fields[dongxi.FieldTodayIndex])
+		a, b := positions[items[i].uuid], positions[items[j].uuid]
+		switch {
+		case a.bucket != b.bucket:
+			return a.bucket < b.bucket
+		case a.hasArea != b.hasArea:
+			return !a.hasArea
+		case a.area != b.area:
+			return a.area < b.area
+		case a.hasProject != b.hasProject:
+			return !a.hasProject
+		case a.project != b.project:
+			return a.project < b.project
+		case a.reference != b.reference:
+			return a.reference > b.reference
+		case a.index != b.index:
+			return a.index < b.index
+		default:
+			return a.listIndex < b.listIndex
+		}
 	})
 }
