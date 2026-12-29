@@ -151,7 +151,11 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 
 	// Sort by completion date, most recent first.
 	sort.SliceStable(tasks, func(i, j int) bool {
-		return tasks[i].completedAt > tasks[j].completedAt
+		a, b := tasks[i], tasks[j]
+		if a.completedAt != b.completedAt {
+			return a.completedAt > b.completedAt
+		}
+		return a.uuid < b.uuid
 	})
 
 	if flagLogbookLimit > 0 && len(tasks) > flagLogbookLimit {

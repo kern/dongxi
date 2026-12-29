@@ -207,6 +207,8 @@ func runList(cmd *cobra.Command, args []string) error {
 		s.sortSidebarList(filtered)
 	} else if showTrashed {
 		sortByNewestField(filtered, dongxi.FieldModificationDate)
+	} else if statusFilter != dongxi.TaskStatusOpen {
+		sortByNewestField(filtered, dongxi.FieldStopDate)
 	} else {
 		sortByIndex(filtered)
 	}
