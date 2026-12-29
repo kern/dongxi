@@ -55,7 +55,11 @@ func runList(cmd *cobra.Command, args []string) error {
 	showEvening := false
 	showToday := false
 	sidebarList := false
-	switch strings.ToLower(flagListFilter) {
+	filter := strings.ToLower(flagListFilter)
+	if cmd != nil && flagListProject != "" && !cmd.Flags().Changed("filter") {
+		filter = "all"
+	}
+	switch filter {
 	case "inbox":
 		d := int(dongxi.TaskDestinationInbox)
 		destFilter = &d
@@ -202,7 +206,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	headingByID := make(map[string]replayedItem)
-	if projectUUID != "" {
+	if projectUUID != "" && !showTrashed {
 		headings := s.headingsForProject(projectUUID)
 		rank := make(map[string]int, len(headings))
 		for i, heading := range headings {
@@ -210,9 +214,21 @@ func runList(cmd *cobra.Command, args []string) error {
 			rank[heading.uuid] = i + 1
 		}
 		sort.SliceStable(filtered, func(i, j int) bool {
-			a := firstString(filtered[i].fields[dongxi.FieldActionGroupIDs])
-			b := firstString(filtered[j].fields[dongxi.FieldActionGroupIDs])
-			return rank[a] < rank[b]
+			a, b := filtered[i], filtered[j]
+			openA := dongxi.TaskStatus(toInt(a.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen
+			openB := dongxi.TaskStatus(toInt(b.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen
+			if openA != openB {
+				return openA
+			}
+			if !openA {
+				closedA := toFloat(a.fields[dongxi.FieldStopDate])
+				closedB := toFloat(b.fields[dongxi.FieldStopDate])
+				if closedA != closedB {
+					return closedA > closedB
+				}
+				return a.uuid < b.uuid
+			}
+			return rank[firstString(a.fields[dongxi.FieldActionGroupIDs])] < rank[firstString(b.fields[dongxi.FieldActionGroupIDs])]
 		})
 	}
 
@@ -227,7 +243,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	lastHeading := ""
 	for i, t := range filtered {
 		hID := firstString(t.fields[dongxi.FieldActionGroupIDs])
-		if heading, ok := headingByID[hID]; ok && hID != lastHeading {
+		if heading, ok := headingByID[hID]; ok && hID != lastHeading && dongxi.TaskStatus(toInt(t.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
 			if i > 0 {
 				fmt.Println()
 			}

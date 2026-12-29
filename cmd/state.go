@@ -187,7 +187,7 @@ func (s *thingsState) projectProgress(projectUUID string) (int, int) {
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
 			continue
 		}
-		if firstString(item.fields[dongxi.FieldProjectIDs]) != projectUUID {
+		if s.parentProjectID(&item) != projectUUID {
 			continue
 		}
 		if toBool(item.fields[dongxi.FieldTrashed]) {

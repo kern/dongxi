@@ -90,16 +90,10 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 		out.InTrash = &inTrash
 		out.EffectivelyTrashed = &effective
 
-		areaUUID := firstString(f[dongxi.FieldAreaIDs])
-		if projUUID := firstString(f[dongxi.FieldProjectIDs]); projUUID != "" {
+		areaUUID := s.itemAreaID(item)
+		if projUUID := s.parentProjectID(item); projUUID != "" {
 			out.ProjectUUID = projUUID
 			out.Project = s.projectTitle(projUUID)
-			// Inherit area from project if task has none.
-			if areaUUID == "" {
-				if proj, ok := s.projects[projUUID]; ok {
-					areaUUID = firstString(proj.fields[dongxi.FieldAreaIDs])
-				}
-			}
 		}
 		if areaUUID != "" {
 			out.AreaUUID = areaUUID

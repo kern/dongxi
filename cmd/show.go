@@ -86,7 +86,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(w, "Trashed:\tYes\n")
 		}
 
-		if areaUUID := firstString(f[dongxi.FieldAreaIDs]); areaUUID != "" {
+		if areaUUID := s.itemAreaID(item); areaUUID != "" {
 			areaName := s.areaTitle(areaUUID)
 			if areaName != "" {
 				fmt.Fprintf(w, "Area:\t%s\n", areaName)
@@ -95,7 +95,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 			}
 		}
 
-		if projUUID := firstString(f[dongxi.FieldProjectIDs]); projUUID != "" {
+		if projUUID := s.parentProjectID(item); projUUID != "" {
 			projName := s.projectTitle(projUUID)
 			if projName != "" {
 				fmt.Fprintf(w, "Project:\t%s\n", projName)
