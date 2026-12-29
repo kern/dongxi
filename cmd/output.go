@@ -274,6 +274,7 @@ type ChecklistActionOutput struct {
 type InfoOutput struct {
 	Email         string `json:"email"`
 	Status        string `json:"status"`
+	StatusLabel   string `json:"status_label,omitempty"`
 	MaildropEmail string `json:"maildrop_email"`
 	HistoryKey    string `json:"history_key"`
 	ServerIndex   int    `json:"server_index"`

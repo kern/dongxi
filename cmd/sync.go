@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"sort"
 	"text/tabwriter"
 	"time"
 
@@ -23,6 +24,7 @@ type SyncOutput struct {
 	NewItems    int            `json:"new_items"`
 	TotalItems  int            `json:"total_items"`
 	Summary     map[string]int `json:"summary"`
+	CachedOnly  bool           `json:"cached_only,omitempty"`
 }
 
 // syncResult holds the result of a sync operation for reporting.
@@ -73,7 +75,9 @@ func (realSyncer) Sync() (*syncResult, error) {
 		cache.Items = append(cache.Items, newItems...)
 		cache.ItemCount = len(cache.Items)
 	}
-	_ = dongxi.SaveCache(cache)
+	if err := dongxi.SaveCache(cache); err != nil {
+		return nil, err
+	}
 
 	return &syncResult{
 		cachedBefore: cachedBefore,
@@ -85,9 +89,19 @@ func (realSyncer) Sync() (*syncResult, error) {
 var syncer Syncer = realSyncer{}
 
 func runSync(cmd *cobra.Command, args []string) error {
-	result, err := syncer.Sync()
-	if err != nil {
-		return err
+	var result *syncResult
+	if flagSkipSync {
+		cache, err := dongxi.LoadCache()
+		if err != nil {
+			return err
+		}
+		result = &syncResult{cachedBefore: cache.ItemCount, totalItems: cache.ItemCount}
+	} else {
+		var err error
+		result, err = syncer.Sync()
+		if err != nil {
+			return err
+		}
 	}
 
 	summary := summariseCommits(result.newItems)
@@ -98,6 +112,7 @@ func runSync(cmd *cobra.Command, args []string) error {
 			NewItems:    len(result.newItems),
 			TotalItems:  result.totalItems,
 			Summary:     summary,
+			CachedOnly:  flagSkipSync,
 		})
 	}
 
@@ -109,9 +124,16 @@ func runSync(cmd *cobra.Command, args []string) error {
 	if len(summary) > 0 {
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "Changes received:")
-		for label, count := range summary {
-			fmt.Fprintf(w, "  %s:\t%d\n", label, count)
+		labels := make([]string, 0, len(summary))
+		for label := range summary {
+			labels = append(labels, label)
 		}
+		sort.Strings(labels)
+		for _, label := range labels {
+			fmt.Fprintf(w, "  %s:\t%d\n", label, summary[label])
+		}
+	} else if flagSkipSync {
+		fmt.Fprintln(w, "\nUsing cached data.")
 	} else {
 		fmt.Fprintln(w, "\nAlready up to date.")
 	}
@@ -152,7 +174,7 @@ func summariseCommits(commits []map[string]any) map[string]int {
 
 func entityLabel(entity string) string {
 	switch dongxi.EntityType(entity) {
-	case dongxi.EntityTask:
+	case dongxi.EntityTask, dongxi.EntityTask7:
 		return "task"
 	case dongxi.EntityChecklistItem:
 		return "checklist item"

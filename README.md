@@ -244,6 +244,9 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 - `summary --json` exposes both `someday_count` for open to-dos with the Someday destination and `someday_view_count` for visible Someday rows, including projects.
 - Exports distinguish the stored `trashed` flag, `in_trash` display membership, and `effectively_trashed` inherited exclusion. `closed_at` is status-neutral, while `completed_at` and `cancelled_at` describe their respective statuses.
 
+
+`info --skip-sync` reports account and history cache details available locally. `sync --skip-sync` reports cached record counts without fetching history. In JSON, both identify cache-only responses with `cached_only`.
+
 ### Global flags
 
 | Flag | Description |
