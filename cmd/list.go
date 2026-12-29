@@ -205,15 +205,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	} else if sidebarList {
 		s.sortSidebarList(filtered)
 	} else if showTrashed {
-		sort.SliceStable(filtered, func(i, j int) bool {
-			a, b := filtered[i], filtered[j]
-			modA := toFloat(a.fields[dongxi.FieldModificationDate])
-			modB := toFloat(b.fields[dongxi.FieldModificationDate])
-			if modA != modB {
-				return modA > modB
-			}
-			return a.uuid < b.uuid
-		})
+		sortByNewestField(filtered, dongxi.FieldModificationDate)
 	} else {
 		sortByIndex(filtered)
 	}
@@ -411,6 +403,18 @@ func sortByIndex(items []replayedItem) {
 		indexA, indexB := toInt(a.fields[dongxi.FieldIndex]), toInt(b.fields[dongxi.FieldIndex])
 		if indexA != indexB {
 			return indexA < indexB
+		}
+		return a.uuid < b.uuid
+	})
+}
+
+// sortByNewestField orders dated views by timestamp, then UUID for ties.
+func sortByNewestField(items []replayedItem, field string) {
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		dateA, dateB := toFloat(a.fields[field]), toFloat(b.fields[field])
+		if dateA != dateB {
+			return dateA > dateB
 		}
 		return a.uuid < b.uuid
 	})

@@ -19,8 +19,10 @@ var projectsCmd = &cobra.Command{
 	Long: `List projects from Things Cloud.
 
 Examples:
-  dongxi projects                        # open projects (default)
+  dongxi projects                        # active projects (default)
   dongxi projects -f all                 # all non-trashed projects
+  dongxi projects -f open                # active and Someday projects
+  dongxi projects -f logged              # completed and cancelled projects
   dongxi projects -f completed           # completed projects
   dongxi projects -f trash               # trashed projects
   dongxi projects --area <uuid>          # projects in an area`,
@@ -28,7 +30,7 @@ Examples:
 }
 
 func init() {
-	projectsCmd.Flags().StringVarP(&flagProjectsFilter, "filter", "f", "open", "Filter: open, completed, trash, all (non-trashed)")
+	projectsCmd.Flags().StringVarP(&flagProjectsFilter, "filter", "f", "active", "Filter: active, open, someday, logged, completed, cancelled, trash, all (non-trashed)")
 	projectsCmd.Flags().StringVar(&flagProjectsArea, "area", "", "Filter by area UUID or exact title")
 }
 
@@ -38,21 +40,14 @@ func runProjects(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	showOpen := false
-	showCompleted := false
-	showTrashed := false
-	switch strings.ToLower(flagProjectsFilter) {
-	case "open":
-		showOpen = true
-	case "completed":
-		showCompleted = true
-	case "trash":
-		showTrashed = true
-	case "all":
-		showOpen = true
-		showCompleted = true
+	filter := strings.ToLower(flagProjectsFilter)
+	if cmd != nil && flagProjectsArea != "" && !cmd.Flags().Changed("filter") {
+		filter = "open"
+	}
+	switch filter {
+	case "active", "open", "someday", "logged", "completed", "cancelled", "trash", "all":
 	default:
-		return fmt.Errorf("unknown filter %q: must be open, completed, trash, or all", flagProjectsFilter)
+		return fmt.Errorf("unknown filter %q: must be active, open, someday, logged, completed, cancelled, trash, or all", flagProjectsFilter)
 	}
 
 	var areaUUID string
@@ -73,23 +68,34 @@ func runProjects(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		trashed := toBool(item.fields[dongxi.FieldTrashed])
-		if showTrashed {
-			if !trashed {
-				continue
-			}
-		} else {
-			if trashed {
-				continue
-			}
+		if toBool(item.fields[dongxi.FieldTrashed]) != (filter == "trash") {
+			continue
 		}
-
-		if !showTrashed {
-			status := toInt(item.fields[dongxi.FieldStatus])
-			if showOpen && !showCompleted && status != int(dongxi.TaskStatusOpen) {
+		status := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus]))
+		someday := dongxi.TaskDestination(toInt(item.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday
+		switch filter {
+		case "active":
+			if status != dongxi.TaskStatusOpen || someday {
 				continue
 			}
-			if showCompleted && !showOpen && status != int(dongxi.TaskStatusCompleted) {
+		case "open":
+			if status != dongxi.TaskStatusOpen {
+				continue
+			}
+		case "someday":
+			if status != dongxi.TaskStatusOpen || !someday {
+				continue
+			}
+		case "logged":
+			if status != dongxi.TaskStatusCompleted && status != dongxi.TaskStatusCancelled {
+				continue
+			}
+		case "completed":
+			if status != dongxi.TaskStatusCompleted {
+				continue
+			}
+		case "cancelled":
+			if status != dongxi.TaskStatusCancelled {
 				continue
 			}
 		}
@@ -103,9 +109,16 @@ func runProjects(cmd *cobra.Command, args []string) error {
 		filtered = append(filtered, item)
 	}
 
-	s.sortSidebarList(filtered)
-	if areaUUID != "" && !showTrashed {
-		sortSomedayLast(filtered)
+	switch filter {
+	case "trash":
+		sortByNewestField(filtered, dongxi.FieldModificationDate)
+	case "logged", "completed", "cancelled":
+		sortByNewestField(filtered, dongxi.FieldStopDate)
+	default:
+		s.sortSidebarList(filtered)
+		if areaUUID != "" {
+			sortSomedayLast(filtered)
+		}
 	}
 
 	if flagJSON {
