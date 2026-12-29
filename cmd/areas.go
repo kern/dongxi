@@ -28,7 +28,7 @@ Examples:
 
 func init() {
 	areasCmd.Flags().StringVarP(&flagAreasFilter, "filter", "f", "active", "Filter: active, trash, all")
-	areasCmd.Flags().BoolVar(&flagAreasProjects, "projects", false, "Show open projects under each area")
+	areasCmd.Flags().BoolVar(&flagAreasProjects, "projects", false, "Show active sidebar projects under each area")
 }
 
 func runAreas(cmd *cobra.Command, args []string) error {
@@ -68,14 +68,6 @@ func runAreas(cmd *cobra.Command, args []string) error {
 
 	sortByIndex(filtered)
 
-	if flagJSON {
-		out := []ItemOutput{}
-		for _, item := range filtered {
-			out = append(out, s.itemToOutput(&item))
-		}
-		return printJSON(out)
-	}
-
 	// Collect open projects per area if --projects is set.
 	var areaProjects map[string][]replayedItem
 	if flagAreasProjects {
@@ -90,7 +82,8 @@ func runAreas(cmd *cobra.Command, args []string) error {
 			if toInt(item.fields[dongxi.FieldStatus]) != int(dongxi.TaskStatusOpen) {
 				continue
 			}
-			if toBool(item.fields[dongxi.FieldTrashed]) {
+			if toBool(item.fields[dongxi.FieldTrashed]) ||
+				dongxi.TaskDestination(toInt(item.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday {
 				continue
 			}
 			areaID := firstString(item.fields[dongxi.FieldAreaIDs])
@@ -99,6 +92,25 @@ func runAreas(cmd *cobra.Command, args []string) error {
 		for k := range areaProjects {
 			sortByIndex(areaProjects[k])
 		}
+	}
+
+	if flagJSON {
+		out := []ItemOutput{}
+		for _, item := range filtered {
+			area := s.itemToOutput(&item)
+			if flagAreasProjects {
+				projects := []ItemOutput{}
+				for _, project := range areaProjects[item.uuid] {
+					row := s.itemToOutput(&project)
+					total, completed := s.projectProgress(project.uuid)
+					row.TasksTotal, row.TasksCompleted = &total, &completed
+					projects = append(projects, row)
+				}
+				area.Projects = &projects
+			}
+			out = append(out, area)
+		}
+		return printJSON(out)
 	}
 
 	for _, item := range filtered {

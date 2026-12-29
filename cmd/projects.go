@@ -29,7 +29,7 @@ Examples:
 
 func init() {
 	projectsCmd.Flags().StringVarP(&flagProjectsFilter, "filter", "f", "open", "Filter: open, completed, trash, all (non-trashed)")
-	projectsCmd.Flags().StringVar(&flagProjectsArea, "area", "", "Filter by area UUID")
+	projectsCmd.Flags().StringVar(&flagProjectsArea, "area", "", "Filter by area UUID or exact title")
 }
 
 func runProjects(cmd *cobra.Command, args []string) error {
@@ -57,7 +57,7 @@ func runProjects(cmd *cobra.Command, args []string) error {
 
 	var areaUUID string
 	if flagProjectsArea != "" {
-		area, err := s.resolveUUID(flagProjectsArea)
+		area, err := s.resolveListFilter(flagProjectsArea, "area")
 		if err != nil {
 			return fmt.Errorf("resolve area: %w", err)
 		}
@@ -104,6 +104,9 @@ func runProjects(cmd *cobra.Command, args []string) error {
 	}
 
 	s.sortSidebarList(filtered)
+	if areaUUID != "" && !showTrashed {
+		sortSomedayLast(filtered)
+	}
 
 	if flagJSON {
 		out := []ItemOutput{}

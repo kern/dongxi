@@ -56,7 +56,9 @@ func runList(cmd *cobra.Command, args []string) error {
 	showToday := false
 	sidebarList := false
 	filter := strings.ToLower(flagListFilter)
-	if cmd != nil && (flagListProject != "" || flagListTag != "") && !cmd.Flags().Changed("filter") {
+	defaultFilter := cmd != nil && !cmd.Flags().Changed("filter")
+	areaView := defaultFilter && flagListArea != "" && flagListProject == ""
+	if defaultFilter && (flagListProject != "" || flagListTag != "" || areaView) {
 		filter = "all"
 	}
 	switch filter {
@@ -134,7 +136,7 @@ func runList(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		kind := dongxi.TaskType(toInt(t.fields[dongxi.FieldType]))
-		if kind != dongxi.TaskTypeTask && !((sidebarList || showTrashed) && kind == dongxi.TaskTypeProject) {
+		if kind != dongxi.TaskTypeTask && !((sidebarList || showTrashed || areaView) && kind == dongxi.TaskTypeProject) {
 			continue
 		}
 
@@ -167,6 +169,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		if showEvening && toInt(t.fields[dongxi.FieldStartBucket]) != 1 {
 			continue
 		}
+		if areaView && (s.parentProjectID(&t) != "" || t.fields[dongxi.FieldRepeatRule] != nil) {
+			continue
+		}
 		if projectUUID != "" && s.parentProjectID(&t) != projectUUID {
 			continue
 		}
@@ -194,6 +199,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		s.sortToday(filtered)
 	} else if anytimePreview {
 		filtered = s.anytimePreview(filtered)
+	} else if areaView {
+		s.sortSidebarList(filtered)
+		sortSomedayLast(filtered)
 	} else if sidebarList {
 		s.sortSidebarList(filtered)
 	} else if showTrashed {
@@ -246,7 +254,15 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	lastHeading := ""
+	printedSomeday := false
 	for i, t := range filtered {
+		if areaView && !printedSomeday && dongxi.TaskDestination(toInt(t.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday {
+			if i > 0 {
+				fmt.Println()
+			}
+			fmt.Println("  --- Someday ---")
+			printedSomeday = true
+		}
 		hID := firstString(t.fields[dongxi.FieldActionGroupIDs])
 		if heading, ok := headingByID[hID]; ok && hID != lastHeading && dongxi.TaskStatus(toInt(t.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
 			if i > 0 {
@@ -397,6 +413,15 @@ func sortByIndex(items []replayedItem) {
 			return indexA < indexB
 		}
 		return a.uuid < b.uuid
+	})
+}
+
+// sortSomedayLast preserves each section’s list order.
+func sortSomedayLast(items []replayedItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		a := dongxi.TaskDestination(toInt(items[i].fields[dongxi.FieldDestination]))
+		b := dongxi.TaskDestination(toInt(items[j].fields[dongxi.FieldDestination]))
+		return a != dongxi.TaskDestinationSomeday && b == dongxi.TaskDestinationSomeday
 	})
 }
 

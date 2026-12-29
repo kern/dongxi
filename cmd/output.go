@@ -39,6 +39,9 @@ type ItemOutput struct {
 	RepeatRule map[string]any `json:"repeat_rule,omitempty"`
 	Evening    *bool          `json:"evening,omitempty"`
 
+	// Area projects are populated by areas --projects.
+	Projects *[]ItemOutput `json:"projects,omitempty"`
+
 	// Project progress.
 	TasksTotal     *int `json:"tasks_total,omitempty"`
 	TasksCompleted *int `json:"tasks_completed,omitempty"`
