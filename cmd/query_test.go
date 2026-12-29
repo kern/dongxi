@@ -1360,8 +1360,8 @@ func TestQueryJSONNoResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains([]byte(out), []byte("null")) {
-		t.Error("expected null JSON for no results")
+	if strings.TrimSpace(out) != "[]" {
+		t.Error("expected an empty JSON array for no results")
 	}
 }
 

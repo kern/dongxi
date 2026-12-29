@@ -45,7 +45,7 @@ func runTags(cmd *cobra.Command, args []string) error {
 	sortByIndex(filtered)
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, item := range filtered {
 			out = append(out, s.itemToOutput(&item))
 		}

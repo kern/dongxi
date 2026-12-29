@@ -65,7 +65,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, item := range filtered {
 			out = append(out, s.itemToOutput(&item))
 		}

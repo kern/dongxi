@@ -117,7 +117,7 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 	})
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, t := range tasks {
 			item := s.itemToOutput(t.item)
 			if t.projected {

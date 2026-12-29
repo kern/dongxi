@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/kern/dongxi/dongxi"
@@ -137,9 +138,9 @@ func matchesExportFilter(item *replayedItem, filter string) bool {
 		return true
 	}
 
-	// Tags have no status/trashed fields; always include them.
+	// Tags are available as reference records in open and unfiltered exports.
 	if item.entity == string(dongxi.EntityTag) {
-		return true
+		return filter == "open"
 	}
 
 	trashed := toBool(item.fields[dongxi.FieldTrashed])
@@ -175,6 +176,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 		"area", "project", "created", "modified", "scheduled", "deadline",
 		"notes", "tags", "evening", "trashed",
 		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
+		"closed_at", "cancelled_at", "in_trash", "effectively_trashed",
 	}
 	if err := cw.Write(header); err != nil {
 		return err
@@ -206,6 +208,13 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			}
 			repeatRule = string(encoded)
 		}
+		var inTrash, effectivelyTrashed string
+		if item.InTrash != nil {
+			inTrash = strconv.FormatBool(*item.InTrash)
+		}
+		if item.EffectivelyTrashed != nil {
+			effectivelyTrashed = strconv.FormatBool(*item.EffectivelyTrashed)
+		}
 
 		row := []string{
 			item.UUID,
@@ -232,6 +241,10 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			item.CompletedAt,
 			item.Shortcut,
 			repeatRule,
+			item.ClosedAt,
+			item.CancelledAt,
+			inTrash,
+			effectivelyTrashed,
 		}
 		if err := cw.Write(row); err != nil {
 			return err

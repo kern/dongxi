@@ -67,7 +67,7 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 	}
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, t := range tasks {
 			item := s.byUUID[t.uuid]
 			if item != nil {

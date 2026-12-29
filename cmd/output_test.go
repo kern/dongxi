@@ -260,6 +260,7 @@ func TestItemToOutputTaskWithDates(t *testing.T) {
 			dongxi.FieldScheduledDate: float64(1700000000),
 			dongxi.FieldDeadline:      float64(1700100000),
 			dongxi.FieldStopDate:      float64(1700050000),
+			dongxi.FieldStatus:        float64(dongxi.TaskStatusCompleted),
 		},
 	}
 	s.byUUID["task-dates"] = item

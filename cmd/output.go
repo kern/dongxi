@@ -14,21 +14,25 @@ type ItemOutput struct {
 	Shortcut string `json:"shortcut,omitempty"`
 
 	// Task/project/heading fields.
-	Type        string   `json:"type,omitempty"`
-	Status      string   `json:"status,omitempty"`
-	Destination string   `json:"destination,omitempty"`
-	Trashed     *bool    `json:"trashed,omitempty"`
-	AreaUUID    string   `json:"area_uuid,omitempty"`
-	Area        string   `json:"area,omitempty"`
-	ProjectUUID string   `json:"project_uuid,omitempty"`
-	Project     string   `json:"project,omitempty"`
-	Created     string   `json:"created,omitempty"`
-	Modified    string   `json:"modified,omitempty"`
-	Scheduled   string   `json:"scheduled,omitempty"`
-	Deadline    string   `json:"deadline,omitempty"`
-	CompletedAt string   `json:"completed_at,omitempty"`
-	Notes       string   `json:"notes,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
+	Type               string   `json:"type,omitempty"`
+	Status             string   `json:"status,omitempty"`
+	Destination        string   `json:"destination,omitempty"`
+	Trashed            *bool    `json:"trashed,omitempty"`
+	InTrash            *bool    `json:"in_trash,omitempty"`
+	EffectivelyTrashed *bool    `json:"effectively_trashed,omitempty"`
+	AreaUUID           string   `json:"area_uuid,omitempty"`
+	Area               string   `json:"area,omitempty"`
+	ProjectUUID        string   `json:"project_uuid,omitempty"`
+	Project            string   `json:"project,omitempty"`
+	Created            string   `json:"created,omitempty"`
+	Modified           string   `json:"modified,omitempty"`
+	Scheduled          string   `json:"scheduled,omitempty"`
+	Deadline           string   `json:"deadline,omitempty"`
+	CompletedAt        string   `json:"completed_at,omitempty"`
+	CancelledAt        string   `json:"cancelled_at,omitempty"`
+	ClosedAt           string   `json:"closed_at,omitempty"`
+	Notes              string   `json:"notes,omitempty"`
+	Tags               []string `json:"tags,omitempty"`
 
 	RepeatRule map[string]any `json:"repeat_rule,omitempty"`
 	Evening    *bool          `json:"evening,omitempty"`
@@ -81,6 +85,10 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 
 		trashed := toBool(f[dongxi.FieldTrashed])
 		out.Trashed = &trashed
+		inTrash := trashed && dongxi.TaskType(toInt(f[dongxi.FieldType])) != dongxi.TaskTypeHeading
+		effective := trashed || s.isOrphanedByTrashedParent(item)
+		out.InTrash = &inTrash
+		out.EffectivelyTrashed = &effective
 
 		areaUUID := firstString(f[dongxi.FieldAreaIDs])
 		if projUUID := firstString(f[dongxi.FieldProjectIDs]); projUUID != "" {
@@ -120,7 +128,13 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 			out.Deadline = time.Unix(int64(dd), 0).UTC().Format("2006-01-02")
 		}
 		if sp := toFloat(f[dongxi.FieldStopDate]); sp > 0 {
-			out.CompletedAt = time.Unix(int64(sp), 0).UTC().Format(time.RFC3339)
+			out.ClosedAt = time.Unix(int64(sp), 0).UTC().Format(time.RFC3339)
+			switch out.Status {
+			case "completed":
+				out.CompletedAt = out.ClosedAt
+			case "cancelled":
+				out.CancelledAt = out.ClosedAt
+			}
 		}
 		out.RepeatRule, _ = f[dongxi.FieldRepeatRule].(map[string]any)
 		out.Notes = dongxi.NoteText(f[dongxi.FieldNote])

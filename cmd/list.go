@@ -211,7 +211,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, t := range filtered {
 			out = append(out, s.itemToOutput(&t))
 		}

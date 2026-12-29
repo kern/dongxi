@@ -715,6 +715,7 @@ func TestExportCSVHeaderColumns(t *testing.T) {
 		"area", "project", "created", "modified", "scheduled", "deadline",
 		"notes", "tags", "evening", "trashed",
 		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
+		"closed_at", "cancelled_at", "in_trash", "effectively_trashed",
 	}
 	if len(records[0]) != len(expectedHeaders) {
 		t.Fatalf("got %d columns, want %d", len(records[0]), len(expectedHeaders))

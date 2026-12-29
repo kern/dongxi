@@ -20,7 +20,7 @@ var projectsCmd = &cobra.Command{
 
 Examples:
   dongxi projects                        # open projects (default)
-  dongxi projects -f all                 # all projects
+  dongxi projects -f all                 # all non-trashed projects
   dongxi projects -f completed           # completed projects
   dongxi projects -f trash               # trashed projects
   dongxi projects --area <uuid>          # projects in an area`,
@@ -28,7 +28,7 @@ Examples:
 }
 
 func init() {
-	projectsCmd.Flags().StringVarP(&flagProjectsFilter, "filter", "f", "open", "Filter: open, completed, trash, all")
+	projectsCmd.Flags().StringVarP(&flagProjectsFilter, "filter", "f", "open", "Filter: open, completed, trash, all (non-trashed)")
 	projectsCmd.Flags().StringVar(&flagProjectsArea, "area", "", "Filter by area UUID")
 }
 
@@ -106,7 +106,7 @@ func runProjects(cmd *cobra.Command, args []string) error {
 	s.sortSidebarList(filtered)
 
 	if flagJSON {
-		var out []ItemOutput
+		out := []ItemOutput{}
 		for _, item := range filtered {
 			out = append(out, s.itemToOutput(&item))
 		}
