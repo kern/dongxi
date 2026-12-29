@@ -124,7 +124,10 @@ func runProjects(cmd *cobra.Command, args []string) error {
 	if flagJSON {
 		out := []ItemOutput{}
 		for _, item := range filtered {
-			out = append(out, s.itemToOutput(&item))
+			row := s.itemToOutput(&item)
+			total, completed := s.projectProgress(item.uuid)
+			row.TasksTotal, row.TasksCompleted = &total, &completed
+			out = append(out, row)
 		}
 		return printJSON(out)
 	}
