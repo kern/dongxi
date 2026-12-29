@@ -88,6 +88,9 @@ func runExport(cmd *cobra.Command, args []string) error {
 		if !matchesExportFilter(item, filter) {
 			continue
 		}
+		if (filter == "open" || filter == "completed") && item.isTaskEntity() && s.isOrphanedByTrashedParent(item) {
+			continue
+		}
 
 		items = append(items, *item)
 	}
