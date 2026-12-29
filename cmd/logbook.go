@@ -13,7 +13,7 @@ var flagLogbookLimit int
 
 var logbookCmd = &cobra.Command{
 	Use:   "logbook",
-	Short: "Show completed tasks",
+	Short: "Show completed and cancelled tasks and projects",
 	RunE:  runLogbook,
 }
 
@@ -35,16 +35,17 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 
 	var tasks []completedTask
 	for _, item := range s.items {
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
-		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
+		if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading) {
 			continue
 		}
-		if toInt(item.fields[dongxi.FieldStatus]) != int(dongxi.TaskStatusCompleted) {
+		status := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus]))
+		if status != dongxi.TaskStatusCompleted && status != dongxi.TaskStatusCancelled {
 			continue
 		}
-		if toBool(item.fields[dongxi.FieldTrashed]) {
+		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(&item) {
 			continue
 		}
 
@@ -57,7 +58,7 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 	}
 
 	// Sort by completion date, most recent first.
-	sort.Slice(tasks, func(i, j int) bool {
+	sort.SliceStable(tasks, func(i, j int) bool {
 		return tasks[i].completedAt > tasks[j].completedAt
 	})
 

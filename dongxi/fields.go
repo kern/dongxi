@@ -57,7 +57,7 @@ const (
 	FieldChecklistCount     = "icc"  // int: total checklist item count
 	FieldChecklistComplete  = "icp"  // bool: whether all checklist items are complete
 	FieldLateTask           = "lt"   // bool: whether task is late/overdue
-	FieldReminders          = "rt"   // []any: reminder objects
+	FieldReminders          = "rt"   // []any: includes the source template UUID on generated repeats
 	FieldAutoTimeOffer      = "ato"  // any: auto time offer
 )
 

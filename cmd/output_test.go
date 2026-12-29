@@ -83,7 +83,7 @@ func TestItemToOutputTaskDestinations(t *testing.T) {
 		want string
 	}{
 		{"inbox", float64(dongxi.TaskDestinationInbox), "inbox"},
-		{"today", float64(dongxi.TaskDestinationAnytime), "today"},
+		{"anytime", float64(dongxi.TaskDestinationAnytime), "anytime"},
 		{"someday", float64(dongxi.TaskDestinationSomeday), "someday"},
 	}
 	for _, tt := range tests {
@@ -216,8 +216,8 @@ func TestItemToOutputTaskWithHeading(t *testing.T) {
 		uuid:   "task-heading",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldType:            float64(dongxi.TaskTypeTask),
-			dongxi.FieldActionGroupIDs:  []any{"heading-1"},
+			dongxi.FieldType:           float64(dongxi.TaskTypeTask),
+			dongxi.FieldActionGroupIDs: []any{"heading-1"},
 		},
 	}
 	s.byUUID["task-heading"] = item

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -30,13 +32,14 @@ func runShow(cmd *cobra.Command, args []string) error {
 
 	if flagJSON {
 		out := s.itemToOutput(item)
-		if item.entity == string(dongxi.EntityTask) {
+		if item.isTaskEntity() {
 			if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject) {
 				total, completed := s.projectProgress(item.uuid)
 				out.TasksTotal = &total
 				out.TasksCompleted = &completed
 			}
 			cis := s.checklistForTask(item.uuid)
+			sortByIndex(cis)
 			for _, ci := range cis {
 				out.Checklist = append(out.Checklist, s.itemToOutput(&ci))
 			}
@@ -56,7 +59,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Fprintf(w, "Title:\t%s\n", title)
 
-	if item.entity == string(dongxi.EntityTask) {
+	if item.isTaskEntity() {
 		switch dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) {
 		case dongxi.TaskStatusOpen:
 			fmt.Fprintf(w, "Status:\tOpen\n")
@@ -75,13 +78,8 @@ func runShow(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(w, "Kind:\tHeading\n")
 		}
 
-		switch dongxi.TaskDestination(toInt(f[dongxi.FieldDestination])) {
-		case dongxi.TaskDestinationInbox:
-			fmt.Fprintf(w, "Destination:\tInbox\n")
-		case dongxi.TaskDestinationAnytime:
-			fmt.Fprintf(w, "Destination:\tToday\n")
-		case dongxi.TaskDestinationSomeday:
-			fmt.Fprintf(w, "Destination:\tSomeday\n")
+		if destination := taskDestination(f, nowFunc()); destination != "" {
+			fmt.Fprintf(w, "Destination:\t%s\n", strings.ToUpper(destination[:1])+destination[1:])
 		}
 
 		if toBool(f[dongxi.FieldTrashed]) {
@@ -115,8 +113,14 @@ func runShow(cmd *cobra.Command, args []string) error {
 		if sr := toFloat(f[dongxi.FieldScheduledDate]); sr > 0 {
 			fmt.Fprintf(w, "Scheduled:\t%s\n", time.Unix(int64(sr), 0).UTC().Format("2006-01-02"))
 		}
-		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 {
+		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 && dd != float64(dongxi.RepeatEndNever) {
 			fmt.Fprintf(w, "Deadline:\t%s\n", time.Unix(int64(dd), 0).UTC().Format("2006-01-02"))
+		}
+
+		if rule, ok := f[dongxi.FieldRepeatRule].(map[string]any); ok {
+			if encoded, err := json.Marshal(rule); err == nil {
+				fmt.Fprintf(w, "Repeat rule:\t%s\n", encoded)
+			}
 		}
 
 		if v := dongxi.NoteText(f[dongxi.FieldNote]); v != "" {
@@ -150,6 +154,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 
 		// Checklist items.
 		checklistItems := s.checklistForTask(item.uuid)
+		sortByIndex(checklistItems)
 		if len(checklistItems) > 0 {
 			fmt.Fprintln(w, "")
 			fmt.Fprintln(w, "Checklist:")

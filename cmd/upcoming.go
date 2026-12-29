@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -25,15 +26,38 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 		item      *replayedItem
 		title     string
 		uuid      string
-		scheduled float64
 		deadline  float64
 		sortDate  float64
+		repeating bool
+		projected bool
 	}
 
+	now := nowFunc()
+	tomorrow := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
 	var tasks []scheduledTask
+	// Generated occurrences link back to the template by UUID.
+	repeats := make(map[string]repeatHistory)
 	for i := range s.items {
 		item := &s.items[i]
-		if item.entity != string(dongxi.EntityTask) {
+		f := item.fields
+		template := firstString(f[dongxi.FieldReminders])
+		if template == "" || !item.isTaskEntity() {
+			continue
+		}
+		history := repeats[template]
+		history.count++
+		if !toBool(f[dongxi.FieldTrashed]) && !s.isOrphanedByTrashedParent(item) {
+			if dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
+				history.openDate = math.Max(history.openDate, toFloat(f[dongxi.FieldScheduledDate]))
+			} else {
+				history.lastStop = math.Max(history.lastStop, toFloat(f[dongxi.FieldStopDate]))
+			}
+		}
+		repeats[template] = history
+	}
+	for i := range s.items {
+		item := &s.items[i]
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -42,14 +66,14 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 		if toInt(item.fields[dongxi.FieldStatus]) != int(dongxi.TaskStatusOpen) {
 			continue
 		}
-		if toBool(item.fields[dongxi.FieldTrashed]) {
+		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(item) {
 			continue
 		}
 
 		sr := toFloat(item.fields[dongxi.FieldScheduledDate])
 		dd := toFloat(item.fields[dongxi.FieldDeadline])
-		if sr == 0 && dd == 0 {
-			continue
+		if dd == float64(dongxi.RepeatEndNever) {
+			dd = 0
 		}
 
 		title := toStr(item.fields[dongxi.FieldTitle])
@@ -60,26 +84,68 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 		if sortDate == 0 {
 			sortDate = dd
 		}
-		tasks = append(tasks, scheduledTask{item: item, title: title, uuid: item.uuid, scheduled: sr, deadline: dd, sortDate: sortDate})
+		var repeating, projected bool
+		if rule, ok := item.fields[dongxi.FieldRepeatRule].(map[string]any); ok && sr == 0 {
+			history := repeats[item.uuid]
+			hasDeadline := toFloat(item.fields[dongxi.FieldDeadline]) > 0
+			if history.openDate > 0 && !hasDeadline {
+				repeating = true
+				sortDate = history.openDate
+			} else if occurrence := projectedRepeatDate(rule, history, tomorrow); !occurrence.IsZero() {
+				start := occurrence.AddDate(0, 0, toInt(rule[dongxi.RepeatTimeShift]))
+				sortDate = float64(start.Unix())
+				projected = true
+				if hasDeadline {
+					dd = float64(occurrence.Unix())
+				}
+			}
+		}
+		if !repeating && sortDate < float64(tomorrow.Unix()) {
+			continue
+		}
+		tasks = append(tasks, scheduledTask{item: item, title: title, uuid: item.uuid, deadline: dd, sortDate: sortDate, repeating: repeating, projected: projected})
 	}
 
-	sort.Slice(tasks, func(i, j int) bool {
+	sort.SliceStable(tasks, func(i, j int) bool {
+		if tasks[i].repeating != tasks[j].repeating {
+			return !tasks[i].repeating
+		}
+		if tasks[i].repeating {
+			return tasks[i].sortDate > tasks[j].sortDate
+		}
 		return tasks[i].sortDate < tasks[j].sortDate
 	})
 
 	if flagJSON {
 		var out []ItemOutput
 		for _, t := range tasks {
-			out = append(out, s.itemToOutput(t.item))
+			item := s.itemToOutput(t.item)
+			if t.projected {
+				item.Destination = "upcoming"
+				item.Scheduled = time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
+				if t.deadline > 0 {
+					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
+				}
+			}
+			out = append(out, item)
 		}
 		return printJSON(out)
 	}
 
 	// Group by date for human-readable output.
 	lastDate := ""
+	printedRepeating := false
 	for _, t := range tasks {
 		dateStr := time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
-		if dateStr != lastDate {
+		if t.repeating {
+			if !printedRepeating {
+				if lastDate != "" {
+					fmt.Println()
+				}
+				fmt.Println("Repeating To-Dos")
+				printedRepeating = true
+			}
+		} else if dateStr != lastDate {
 			if lastDate != "" {
 				fmt.Println()
 			}

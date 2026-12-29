@@ -84,20 +84,15 @@ type summaryTodayItem struct {
 	Project string   `json:"project,omitempty"`
 	Evening bool     `json:"evening"`
 	Tags    []string `json:"tags,omitempty"`
-
-	// Sorting fields (not exported to JSON).
-	areaIndex    int
-	projectIndex int
-	todayIndex   int
 }
 
 type summaryOutput struct {
-	Overview             summaryOverview    `json:"overview"`
-	Areas                []summaryArea      `json:"areas"`
-	UnassignedProjects   []summaryProject   `json:"unassigned_projects"`
-	Tags                 []summaryTag       `json:"tags"`
-	Inbox                []summaryInboxItem `json:"inbox"`
-	Today                []summaryTodayItem `json:"today"`
+	Overview           summaryOverview    `json:"overview"`
+	Areas              []summaryArea      `json:"areas"`
+	UnassignedProjects []summaryProject   `json:"unassigned_projects"`
+	Tags               []summaryTag       `json:"tags"`
+	Inbox              []summaryInboxItem `json:"inbox"`
+	Today              []summaryTodayItem `json:"today"`
 }
 
 func runSummary(cmd *cobra.Command, args []string) error {
@@ -112,14 +107,15 @@ func runSummary(cmd *cobra.Command, args []string) error {
 	// Collect all non-trashed tasks (type=task).
 	var overview summaryOverview
 	var inboxItems []summaryInboxItem
-	var todayItems []summaryTodayItem
+	var todayItems []replayedItem
+	todayDetails := map[string]summaryTodayItem{}
 
 	// Tag usage: tagUUID -> count of open tasks
 	tagCounts := map[string]int{}
 
 	for i := range s.items {
 		item := &s.items[i]
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -172,17 +168,15 @@ func runSummary(cmd *cobra.Command, args []string) error {
 					title = "(untitled)"
 				}
 				todayItem := summaryTodayItem{
-					UUID:      item.uuid,
-					Title:     title,
-					Evening:   evening,
-					todayIndex: toInt(item.fields[dongxi.FieldTodayIndex]),
+					UUID:    item.uuid,
+					Title:   title,
+					Evening: evening,
 				}
 				// Resolve area (direct or inherited from project).
 				areaUUID := firstString(item.fields[dongxi.FieldAreaIDs])
 				if projUUID := firstString(item.fields[dongxi.FieldProjectIDs]); projUUID != "" {
 					todayItem.Project = s.projectTitle(projUUID)
 					if proj, ok := s.projects[projUUID]; ok {
-						todayItem.projectIndex = toInt(proj.fields[dongxi.FieldIndex])
 						if areaUUID == "" {
 							areaUUID = firstString(proj.fields[dongxi.FieldAreaIDs])
 						}
@@ -190,9 +184,6 @@ func runSummary(cmd *cobra.Command, args []string) error {
 				}
 				if areaUUID != "" {
 					todayItem.Area = s.areaTitle(areaUUID)
-					if a, ok := s.areas[areaUUID]; ok {
-						todayItem.areaIndex = toInt(a.fields[dongxi.FieldIndex])
-					}
 				}
 				if tg := toStringSlice(item.fields[dongxi.FieldTagIDs]); len(tg) > 0 {
 					var tagNames []string
@@ -203,7 +194,8 @@ func runSummary(cmd *cobra.Command, args []string) error {
 					}
 					todayItem.Tags = tagNames
 				}
-				todayItems = append(todayItems, todayItem)
+				todayItems = append(todayItems, *item)
+				todayDetails[item.uuid] = todayItem
 			case dongxi.TaskDestinationSomeday:
 				overview.SomedayCount++
 			}
@@ -261,7 +253,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 	var allProjects []projectInfo
 	for i := range s.items {
 		item := &s.items[i]
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeProject) {
@@ -360,7 +352,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 	areaOpenTasks := map[string]int{}
 	for i := range s.items {
 		item := &s.items[i]
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -415,13 +407,23 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	s.sortToday(todayItems)
+	var today []summaryTodayItem
+	for _, item := range todayItems {
+		today = append(today, todayDetails[item.uuid])
+	}
+	sort.SliceStable(inboxItems, func(i, j int) bool {
+		a, b := s.byUUID[inboxItems[i].UUID], s.byUUID[inboxItems[j].UUID]
+		return toInt(a.fields[dongxi.FieldIndex]) < toInt(b.fields[dongxi.FieldIndex])
+	})
+
 	out := summaryOutput{
 		Overview:           overview,
 		Areas:              areas,
 		UnassignedProjects: unassigned,
 		Tags:               tags,
 		Inbox:              inboxItems,
-		Today:              todayItems,
+		Today:              today,
 	}
 
 	if flagJSON {
@@ -474,22 +476,9 @@ func printSummaryHuman(out summaryOutput) {
 		fmt.Println()
 		fmt.Printf("Today (%d):\n", len(out.Today))
 
-		// Sort by area index, then project index, then task index.
-		items := make([]summaryTodayItem, len(out.Today))
-		copy(items, out.Today)
-		sort.SliceStable(items, func(i, j int) bool {
-			if items[i].areaIndex != items[j].areaIndex {
-				return items[i].areaIndex < items[j].areaIndex
-			}
-			if items[i].projectIndex != items[j].projectIndex {
-				return items[i].projectIndex < items[j].projectIndex
-			}
-			return items[i].todayIndex < items[j].todayIndex
-		})
-
 		// Group by area then project.
 		lastArea, lastProject := "", ""
-		for _, item := range items {
+		for _, item := range out.Today {
 			if item.Area != lastArea {
 				lastArea = item.Area
 				lastProject = ""
@@ -516,4 +505,3 @@ func printSummaryHuman(out summaryOutput) {
 		}
 	}
 }
-

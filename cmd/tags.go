@@ -42,6 +42,8 @@ func runTags(cmd *cobra.Command, args []string) error {
 		filtered = append(filtered, item)
 	}
 
+	sortByIndex(filtered)
+
 	if flagJSON {
 		var out []ItemOutput
 		for _, item := range filtered {
@@ -57,7 +59,7 @@ func runTags(cmd *cobra.Command, args []string) error {
 		}
 		shortcut := toStr(item.fields[dongxi.FieldShortcut])
 		if shortcut != "" {
-			fmt.Printf("  %s  (%s)  [%s]\n", title, shortcut, item.uuid)
+			fmt.Printf("  %s  (shortcut: %s)  [%s]\n", title, shortcut, item.uuid)
 		} else {
 			fmt.Printf("  %s  [%s]\n", title, item.uuid)
 		}

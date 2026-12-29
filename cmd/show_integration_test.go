@@ -431,6 +431,7 @@ func TestRunShowDestinations(t *testing.T) {
 		want string
 	}{
 		{"inbox", float64(dongxi.TaskDestinationInbox), "Inbox"},
+		{"anytime", float64(dongxi.TaskDestinationAnytime), "Anytime"},
 		{"today", float64(dongxi.TaskDestinationAnytime), "Today"},
 		{"someday", float64(dongxi.TaskDestinationSomeday), "Someday"},
 	}
@@ -439,6 +440,9 @@ func TestRunShowDestinations(t *testing.T) {
 			setupMockState(t, []map[string]any{
 				makeTask("task-1", "Task", func(p map[string]any) {
 					p[dongxi.FieldDestination] = tt.dest
+					if tt.name == "today" {
+						withToday(p)
+					}
 				}),
 			})
 

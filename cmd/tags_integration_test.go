@@ -92,8 +92,8 @@ func TestRunTagsWithShortcut(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("(u)")) {
-		t.Error("expected shortcut (u) in output")
+	if !bytes.Contains(buf.Bytes(), []byte("(shortcut: u)")) {
+		t.Error("expected shortcut label in output")
 	}
 }
 

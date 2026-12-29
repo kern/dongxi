@@ -66,7 +66,7 @@ func runProjects(cmd *cobra.Command, args []string) error {
 
 	var filtered []replayedItem
 	for _, item := range s.items {
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeProject) {
@@ -102,6 +102,8 @@ func runProjects(cmd *cobra.Command, args []string) error {
 
 		filtered = append(filtered, item)
 	}
+
+	s.sortSidebarList(filtered)
 
 	if flagJSON {
 		var out []ItemOutput

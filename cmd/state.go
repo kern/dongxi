@@ -131,6 +131,18 @@ func buildState(items []replayedItem) *thingsState {
 	return s
 }
 
+// parentProjectID finds the project through a direct link or a project heading.
+func (s *thingsState) parentProjectID(item *replayedItem) string {
+	if projectID := firstString(item.fields[dongxi.FieldProjectIDs]); projectID != "" {
+		return projectID
+	}
+	heading := s.byUUID[firstString(item.fields[dongxi.FieldActionGroupIDs])]
+	if heading != nil {
+		return firstString(heading.fields[dongxi.FieldProjectIDs])
+	}
+	return ""
+}
+
 // areaTitle returns the title for an area UUID, or "".
 func (s *thingsState) areaTitle(uuid string) string {
 	if a, ok := s.areas[uuid]; ok {

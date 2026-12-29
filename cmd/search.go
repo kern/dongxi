@@ -12,13 +12,13 @@ var flagSearchAll bool
 
 var searchCmd = &cobra.Command{
 	Use:   "search <query>",
-	Short: "Search tasks, projects, and checklist items by title or notes",
+	Short: "Find items by title, or search notes and checklists with --all",
 	Args:  cobra.MinimumNArgs(1),
 	RunE:  runSearch,
 }
 
 func init() {
-	searchCmd.Flags().BoolVar(&flagSearchAll, "all", false, "Include completed and trashed items")
+	searchCmd.Flags().BoolVar(&flagSearchAll, "all", false, "Also search notes, checklists, completed, cancelled, and trashed items")
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
@@ -31,13 +31,9 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	var filtered []replayedItem
 	for _, item := range s.items {
-		// Search tasks, projects, and checklist items.
-		switch item.entity {
-		case string(dongxi.EntityTask):
-			// Include tasks and projects.
-		case string(dongxi.EntityChecklistItem):
-			// Include checklist items.
-		default:
+		checklist := item.entity == string(dongxi.EntityChecklistItem)
+		namedList := item.entity == string(dongxi.EntityArea) || item.entity == string(dongxi.EntityTag)
+		if !item.isTaskEntity() && !namedList && !(flagSearchAll && checklist) {
 			continue
 		}
 
@@ -49,13 +45,16 @@ func runSearch(cmd *cobra.Command, args []string) error {
 				continue
 			}
 			// Also hide items whose parent project is trashed.
-			if item.entity == string(dongxi.EntityTask) && s.isOrphanedByTrashedParent(&item) {
+			if item.isTaskEntity() && s.isOrphanedByTrashedParent(&item) {
 				continue
 			}
 		}
 
 		title := toStr(item.fields[dongxi.FieldTitle])
-		note := dongxi.NoteText(item.fields[dongxi.FieldNote])
+		note := ""
+		if flagSearchAll {
+			note = dongxi.NoteText(item.fields[dongxi.FieldNote])
+		}
 
 		if !strings.Contains(strings.ToLower(title), query) &&
 			!strings.Contains(strings.ToLower(note), query) {
@@ -91,9 +90,14 @@ func runSearch(cmd *cobra.Command, args []string) error {
 			}
 		}
 		typePrefix := ""
-		if item.entity == string(dongxi.EntityChecklistItem) {
+		switch {
+		case item.entity == string(dongxi.EntityChecklistItem):
 			typePrefix = "(checklist) "
-		} else if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject) {
+		case item.entity == string(dongxi.EntityArea):
+			typePrefix = "(area) "
+		case item.entity == string(dongxi.EntityTag):
+			typePrefix = "(tag) "
+		case toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject):
 			typePrefix = "(project) "
 		}
 		fmt.Printf("  %s%s%s  [%s]\n", typePrefix, title, status, item.uuid)

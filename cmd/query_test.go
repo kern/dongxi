@@ -494,8 +494,12 @@ func TestQueryDestinationToday(t *testing.T) {
 		makeTask("t1", "Inbox Task", func(p map[string]any) {
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationInbox)
 		}),
+		makeTask("t3", "Unscheduled Anytime Task", func(p map[string]any) {
+			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
+		}),
 		makeTask("t2", "Today Task", func(p map[string]any) {
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
+			withToday(p)
 		}),
 	})
 	resetQueryFlags(t)
@@ -504,6 +508,9 @@ func TestQueryDestinationToday(t *testing.T) {
 	out, err := runQueryCapture(t, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bytes.Contains([]byte(out), []byte("Unscheduled Anytime Task")) {
+		t.Error("should not include unscheduled Anytime task")
 	}
 	if bytes.Contains([]byte(out), []byte("Inbox Task")) {
 		t.Error("should not include inbox task")
@@ -517,10 +524,12 @@ func TestQueryDestinationEvening(t *testing.T) {
 	setupMockState(t, []map[string]any{
 		makeTask("t1", "Evening Task", func(p map[string]any) {
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
+			withToday(p)
 			p[dongxi.FieldStartBucket] = float64(1)
 		}),
 		makeTask("t2", "Morning Task", func(p map[string]any) {
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
+			withToday(p)
 			p[dongxi.FieldStartBucket] = float64(0)
 		}),
 	})

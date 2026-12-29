@@ -251,7 +251,7 @@ func TestRunLogbookUntitledTask(t *testing.T) {
 	}
 }
 
-func TestRunLogbookExcludesProjects(t *testing.T) {
+func TestRunLogbookIncludesCompletedProject(t *testing.T) {
 	now := float64(time.Now().Unix())
 	setupMockState(t, []map[string]any{
 		makeProject("proj-1", "Done Project", func(p map[string]any) {
@@ -279,8 +279,8 @@ func TestRunLogbookExcludesProjects(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("(no completed tasks)")) {
-		t.Error("expected no completed tasks since projects should be excluded")
+	if !bytes.Contains(buf.Bytes(), []byte("Done Project")) {
+		t.Error("expected completed project in the Logbook")
 	}
 }
 
@@ -319,8 +319,7 @@ func TestRunLogbookTrashedCompleted(t *testing.T) {
 	}
 }
 
-// logbook.go:38 — project entity filtered out (type != TaskTypeTask)
-func TestRunLogbookFiltersProjects(t *testing.T) {
+func TestRunLogbookIncludesTasksAndProjects(t *testing.T) {
 	setupMockState(t, []map[string]any{
 		makeTask("task-1", "Completed task", func(p map[string]any) {
 			p[dongxi.FieldStatus] = float64(dongxi.TaskStatusCompleted)
@@ -349,8 +348,8 @@ func TestRunLogbookFiltersProjects(t *testing.T) {
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
 	out := buf.String()
-	if strings.Contains(out, "Completed project") {
-		t.Error("project should not appear in logbook")
+	if !strings.Contains(out, "Completed project") {
+		t.Error("completed project should appear in logbook")
 	}
 	if !strings.Contains(out, "Completed task") {
 		t.Error("completed task should appear in logbook")

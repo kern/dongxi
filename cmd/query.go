@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/kern/dongxi/dongxi"
@@ -10,26 +11,26 @@ import (
 )
 
 var (
-	flagQueryField          string
-	flagQueryType           string
-	flagQueryStatus         string
-	flagQueryDestination    string
-	flagQueryArea           string
-	flagQueryProject        string
-	flagQueryTag            string
+	flagQueryField           string
+	flagQueryType            string
+	flagQueryStatus          string
+	flagQueryDestination     string
+	flagQueryArea            string
+	flagQueryProject         string
+	flagQueryTag             string
 	flagQueryScheduledBefore string
 	flagQueryScheduledAfter  string
 	flagQueryDeadlineBefore  string
 	flagQueryDeadlineAfter   string
 	flagQueryCreatedBefore   string
 	flagQueryCreatedAfter    string
-	flagQueryEvening        bool
-	flagQueryHasNotes       bool
-	flagQueryHasChecklist   bool
-	flagQueryHasTags        bool
-	flagQueryHasDeadline    bool
-	flagQueryCount          bool
-	flagQueryIncludeTrashed bool
+	flagQueryEvening         bool
+	flagQueryHasNotes        bool
+	flagQueryHasChecklist    bool
+	flagQueryHasTags         bool
+	flagQueryHasDeadline     bool
+	flagQueryCount           bool
+	flagQueryIncludeTrashed  bool
 )
 
 var queryCmd = &cobra.Command{
@@ -76,6 +77,27 @@ func init() {
 }
 
 func runQuery(cmd *cobra.Command, args []string) error {
+	for _, option := range []struct {
+		name, value string
+		allowed     []string
+	}{
+		{"field", flagQueryField, []string{"title", "notes", "all"}},
+		{"type", flagQueryType, []string{"task", "project", "heading", "area", "tag", "checklist", "all"}},
+		{"status", flagQueryStatus, []string{"open", "completed", "cancelled", "any"}},
+		{"destination", flagQueryDestination, []string{"inbox", "today", "evening", "someday", "any"}},
+	} {
+		valid := false
+		for _, allowed := range option.allowed {
+			if option.value == allowed {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return fmt.Errorf("invalid --%s %q: expected one of %s", option.name, option.value, strings.Join(option.allowed, ", "))
+		}
+	}
+
 	// Compile regexp if provided.
 	var re *regexp.Regexp
 	if len(args) > 0 {
@@ -137,7 +159,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 
 		// Trashed filter.
 		trashed := toBool(item.fields[dongxi.FieldTrashed])
-		if item.entity == string(dongxi.EntityTask) {
+		if item.isTaskEntity() {
 			trashed = trashed || s.isOrphanedByTrashedParent(&item)
 		}
 		if trashed && !flagQueryIncludeTrashed {
@@ -145,7 +167,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 
 		// Status filter (applies to tasks and checklist items).
-		if flagQueryStatus != "any" && (item.entity == string(dongxi.EntityTask) || item.entity == string(dongxi.EntityChecklistItem)) {
+		if flagQueryStatus != "any" && (item.isTaskEntity() || item.entity == string(dongxi.EntityChecklistItem)) {
 			status := toInt(item.fields[dongxi.FieldStatus])
 			switch flagQueryStatus {
 			case "open":
@@ -164,7 +186,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 
 		// Destination filter (tasks/projects only).
-		if flagQueryDestination != "any" && item.entity == string(dongxi.EntityTask) {
+		if flagQueryDestination != "any" && item.isTaskEntity() {
 			dest := toInt(item.fields[dongxi.FieldDestination])
 			switch flagQueryDestination {
 			case "inbox":
@@ -172,11 +194,11 @@ func runQuery(cmd *cobra.Command, args []string) error {
 					continue
 				}
 			case "today":
-				if dest != int(dongxi.TaskDestinationAnytime) {
+				if dest != int(dongxi.TaskDestinationAnytime) || !isToday(item.fields, nowFunc()) {
 					continue
 				}
 			case "evening":
-				if dest != int(dongxi.TaskDestinationAnytime) || toInt(item.fields[dongxi.FieldStartBucket]) != 1 {
+				if dest != int(dongxi.TaskDestinationAnytime) || toInt(item.fields[dongxi.FieldStartBucket]) != 1 || !isToday(item.fields, nowFunc()) {
 					continue
 				}
 			case "someday":
@@ -186,25 +208,27 @@ func runQuery(cmd *cobra.Command, args []string) error {
 			}
 		}
 
-		// Area filter.
-		if flagQueryArea != "" && item.entity == string(dongxi.EntityTask) {
-			taskArea := firstString(item.fields[dongxi.FieldAreaIDs])
-			if taskArea == "" {
-				if projID := firstString(item.fields[dongxi.FieldProjectIDs]); projID != "" {
-					if proj, ok := s.projects[projID]; ok {
-						taskArea = firstString(proj.fields[dongxi.FieldAreaIDs])
-					}
+		// Checklist rows inherit project and area membership from their task.
+		if flagQueryArea != "" || flagQueryProject != "" {
+			owner := &item
+			if item.entity == string(dongxi.EntityChecklistItem) {
+				owner = s.byUUID[firstString(item.fields[dongxi.FieldTaskIDs])]
+			}
+			if owner == nil || !owner.isTaskEntity() {
+				continue
+			}
+			projectID := firstString(owner.fields[dongxi.FieldProjectIDs])
+			if flagQueryProject != "" && projectID != flagQueryProject {
+				continue
+			}
+			if flagQueryArea != "" {
+				areaID := firstString(owner.fields[dongxi.FieldAreaIDs])
+				if project := s.projects[projectID]; areaID == "" && project != nil {
+					areaID = firstString(project.fields[dongxi.FieldAreaIDs])
 				}
-			}
-			if taskArea != flagQueryArea {
-				continue
-			}
-		}
-
-		// Project filter.
-		if flagQueryProject != "" && item.entity == string(dongxi.EntityTask) {
-			if firstString(item.fields[dongxi.FieldProjectIDs]) != flagQueryProject {
-				continue
+				if areaID != flagQueryArea {
+					continue
+				}
 			}
 		}
 
@@ -303,6 +327,10 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	if flagQueryDestination == "today" || flagQueryDestination == "evening" {
+		s.sortToday(filtered)
+	}
+
 	// JSON output.
 	if flagJSON {
 		var out []ItemOutput
@@ -326,9 +354,9 @@ func runQuery(cmd *cobra.Command, args []string) error {
 			typePrefix = "(area) "
 		case item.entity == string(dongxi.EntityTag):
 			typePrefix = "(tag) "
-		case item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject):
+		case item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject):
 			typePrefix = "(project) "
-		case item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading):
+		case item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading):
 			typePrefix = "(heading) "
 		}
 		fmt.Printf("  %s%s  [%s]\n", typePrefix, title, item.uuid)
@@ -348,11 +376,11 @@ func queryMatchesType(item replayedItem, typeFilter string) bool {
 	case "all":
 		return true
 	case "task":
-		return item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeTask)
+		return item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeTask)
 	case "project":
-		return item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject)
+		return item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject)
 	case "heading":
-		return item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading)
+		return item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading)
 	case "area":
 		return item.entity == string(dongxi.EntityArea)
 	case "tag":

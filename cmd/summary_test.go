@@ -409,11 +409,11 @@ func TestRunSummaryToday(t *testing.T) {
 	if !strings.Contains(output, "(evening)") {
 		t.Error("expected (evening) marker")
 	}
-	// Personal (ix=-10) should appear before Work (ix=10).
+	// The evening task follows daytime groups regardless of sidebar order.
 	personalIdx := strings.Index(output, "Personal:")
 	workIdx := strings.Index(output, "Work:")
-	if personalIdx < 0 || workIdx < 0 || personalIdx > workIdx {
-		t.Errorf("expected Personal before Work in output:\n%s", output)
+	if personalIdx < 0 || workIdx < 0 || personalIdx < workIdx {
+		t.Errorf("expected evening task after Work in output:\n%s", output)
 	}
 
 	// JSON: check project and tag resolution.

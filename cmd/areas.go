@@ -81,7 +81,7 @@ func runAreas(cmd *cobra.Command, args []string) error {
 	if flagAreasProjects {
 		areaProjects = make(map[string][]replayedItem)
 		for _, item := range s.items {
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				continue
 			}
 			if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeProject) {

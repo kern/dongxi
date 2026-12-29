@@ -8,9 +8,10 @@ import (
 
 // ItemOutput is the JSON representation of a Things item (task, project, area, tag, checklist item).
 type ItemOutput struct {
-	UUID   string `json:"uuid"`
-	Entity string `json:"entity"`
-	Title  string `json:"title,omitempty"`
+	UUID     string `json:"uuid"`
+	Entity   string `json:"entity"`
+	Title    string `json:"title,omitempty"`
+	Shortcut string `json:"shortcut,omitempty"`
 
 	// Task/project/heading fields.
 	Type        string   `json:"type,omitempty"`
@@ -29,7 +30,8 @@ type ItemOutput struct {
 	Notes       string   `json:"notes,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
 
-	Evening *bool `json:"evening,omitempty"`
+	RepeatRule map[string]any `json:"repeat_rule,omitempty"`
+	Evening    *bool          `json:"evening,omitempty"`
 
 	// Project progress.
 	TasksTotal     *int `json:"tasks_total,omitempty"`
@@ -75,14 +77,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 			out.Status = "completed"
 		}
 
-		switch dongxi.TaskDestination(toInt(f[dongxi.FieldDestination])) {
-		case dongxi.TaskDestinationInbox:
-			out.Destination = "inbox"
-		case dongxi.TaskDestinationAnytime:
-			out.Destination = "today"
-		case dongxi.TaskDestinationSomeday:
-			out.Destination = "someday"
-		}
+		out.Destination = taskDestination(f, nowFunc())
 
 		trashed := toBool(f[dongxi.FieldTrashed])
 		out.Trashed = &trashed
@@ -121,12 +116,13 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 		if sr := toFloat(f[dongxi.FieldScheduledDate]); sr > 0 {
 			out.Scheduled = time.Unix(int64(sr), 0).UTC().Format("2006-01-02")
 		}
-		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 {
+		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 && dd != float64(dongxi.RepeatEndNever) {
 			out.Deadline = time.Unix(int64(dd), 0).UTC().Format("2006-01-02")
 		}
 		if sp := toFloat(f[dongxi.FieldStopDate]); sp > 0 {
 			out.CompletedAt = time.Unix(int64(sp), 0).UTC().Format(time.RFC3339)
 		}
+		out.RepeatRule, _ = f[dongxi.FieldRepeatRule].(map[string]any)
 		out.Notes = dongxi.NoteText(f[dongxi.FieldNote])
 		if tg := toStringSlice(f[dongxi.FieldTagIDs]); len(tg) > 0 {
 			out.Tags = tg
@@ -139,6 +135,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 		out.Trashed = &trashed
 	} else if item.entity == string(dongxi.EntityTag) {
 		out.Type = "tag"
+		out.Shortcut = toStr(f[dongxi.FieldShortcut])
 	} else if item.entity == string(dongxi.EntityChecklistItem) {
 		out.Type = "checklist_item"
 		switch dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) {
@@ -151,6 +148,29 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 	}
 
 	return out
+}
+
+// taskDestination interprets the cloud destination together with the start date.
+func taskDestination(fields map[string]any, now time.Time) string {
+	destination := dongxi.TaskDestination(toInt(fields[dongxi.FieldDestination]))
+	if destination == dongxi.TaskDestinationInbox {
+		return "inbox"
+	}
+	tomorrow := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+	if toFloat(fields[dongxi.FieldScheduledDate]) >= float64(tomorrow.Unix()) {
+		return "upcoming"
+	}
+	switch destination {
+	case dongxi.TaskDestinationAnytime:
+		if isToday(fields, now) {
+			return "today"
+		}
+		return "anytime"
+	case dongxi.TaskDestinationSomeday:
+		return "someday"
+	default:
+		return ""
+	}
 }
 
 // ActionItemOutput represents a single item in a bulk action result.

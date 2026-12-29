@@ -236,7 +236,7 @@ func TestRunSearchFindsChecklistItem(t *testing.T) {
 	})
 
 	old := flagSearchAll
-	flagSearchAll = false
+	flagSearchAll = true
 	defer func() { flagSearchAll = old }()
 
 	oldStdout := os.Stdout
@@ -300,7 +300,7 @@ func TestRunSearchUntitledTask(t *testing.T) {
 	})
 
 	old := flagSearchAll
-	flagSearchAll = false
+	flagSearchAll = true
 	defer func() { flagSearchAll = old }()
 
 	oldStdout := os.Stdout
@@ -324,7 +324,7 @@ func TestRunSearchUntitledTask(t *testing.T) {
 	}
 }
 
-func TestRunSearchExcludesAreas(t *testing.T) {
+func TestRunSearchIncludesAreas(t *testing.T) {
 	setupMockState(t, []map[string]any{
 		makeArea("area-1", "Work stuff"),
 	})
@@ -348,8 +348,8 @@ func TestRunSearchExcludesAreas(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("no results")) {
-		t.Error("expected no results since areas should be excluded from search")
+	if !bytes.Contains(buf.Bytes(), []byte("(area) Work stuff")) {
+		t.Error("expected matching area in search")
 	}
 }
 

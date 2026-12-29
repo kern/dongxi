@@ -114,10 +114,10 @@ func runExport(cmd *cobra.Command, args []string) error {
 func matchesExportType(item *replayedItem, exportType string) bool {
 	switch exportType {
 	case "tasks":
-		return item.entity == string(dongxi.EntityTask) &&
+		return item.isTaskEntity() &&
 			toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeTask)
 	case "projects":
-		return item.entity == string(dongxi.EntityTask) &&
+		return item.isTaskEntity() &&
 			toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject)
 	case "areas":
 		return item.entity == string(dongxi.EntityArea)
@@ -169,12 +169,12 @@ func writeJSON(w io.Writer, items []ItemOutput) error {
 // writeCSV writes items as CSV with a header row.
 func writeCSV(w io.Writer, items []ItemOutput) error {
 	cw := csv.NewWriter(w)
-	defer cw.Flush()
 
 	header := []string{
 		"uuid", "entity", "type", "title", "status", "destination",
 		"area", "project", "created", "modified", "scheduled", "deadline",
 		"notes", "tags", "evening", "trashed",
+		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
 	}
 	if err := cw.Write(header); err != nil {
 		return err
@@ -198,6 +198,14 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 				trashed = "false"
 			}
 		}
+		repeatRule := ""
+		if item.RepeatRule != nil {
+			encoded, err := json.Marshal(item.RepeatRule)
+			if err != nil {
+				return err
+			}
+			repeatRule = string(encoded)
+		}
 
 		row := []string{
 			item.UUID,
@@ -216,10 +224,19 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			strings.Join(item.Tags, ";"),
 			evening,
 			trashed,
+			item.AreaUUID,
+			item.ProjectUUID,
+			item.HeadingUUID,
+			item.Heading,
+			item.TaskUUID,
+			item.CompletedAt,
+			item.Shortcut,
+			repeatRule,
 		}
 		if err := cw.Write(row); err != nil {
 			return err
 		}
 	}
-	return nil
+	cw.Flush()
+	return cw.Error()
 }

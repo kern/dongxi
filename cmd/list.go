@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -26,16 +27,17 @@ Examples:
   dongxi list -f today                 # today tasks
   dongxi list -f evening               # this evening tasks
   dongxi list -f all                   # all open tasks
-  dongxi list -f all --area <uuid>     # all tasks in an area
-  dongxi list -f all --project <uuid>  # all tasks in a project`,
+  dongxi list -f all --area <uuid>     # all open tasks in an area
+  dongxi list -f all --project <uuid>  # all open tasks in a project
+  dongxi list -f any-status --project <uuid> # open, completed, and cancelled tasks`,
 	RunE: runList,
 }
 
 func init() {
-	listCmd.Flags().StringVarP(&flagListFilter, "filter", "f", "inbox", "Filter: inbox, today, evening, someday, completed, trash, all")
-	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID")
-	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID")
-	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID")
+	listCmd.Flags().StringVarP(&flagListFilter, "filter", "f", "inbox", "Filter: inbox, today, anytime, evening, someday, completed, cancelled, trash, all (open), any-status")
+	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID or exact title")
+	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
+	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title")
 	rootCmd.AddCommand(listCmd)
 }
 
@@ -47,10 +49,12 @@ func runList(cmd *cobra.Command, args []string) error {
 
 	// Parse filter.
 	var destFilter *int
-	showCompleted := false
+	statusFilter := dongxi.TaskStatusOpen
+	anyStatus := false
 	showTrashed := false
 	showEvening := false
 	showToday := false
+	sidebarList := false
 	switch strings.ToLower(flagListFilter) {
 	case "inbox":
 		d := int(dongxi.TaskDestinationInbox)
@@ -60,6 +64,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		destFilter = &d
 		showToday = true
 	case "anytime":
+		sidebarList = true
 		d := int(dongxi.TaskDestinationAnytime)
 		destFilter = &d
 	case "evening":
@@ -68,36 +73,41 @@ func runList(cmd *cobra.Command, args []string) error {
 		showEvening = true
 		showToday = true
 	case "someday":
+		sidebarList = true
 		d := int(dongxi.TaskDestinationSomeday)
 		destFilter = &d
 	case "completed":
-		showCompleted = true
+		statusFilter = dongxi.TaskStatusCompleted
+	case "cancelled":
+		statusFilter = dongxi.TaskStatusCancelled
+	case "any-status":
+		anyStatus = true
 	case "trash":
 		showTrashed = true
 	case "all":
 		// no filter
 	default:
-		return fmt.Errorf("unknown filter %q: must be inbox, today, evening, someday, completed, trash, or all", flagListFilter)
+		return fmt.Errorf("unknown filter %q: must be inbox, today, anytime, evening, someday, completed, cancelled, trash, all, or any-status", flagListFilter)
 	}
 
 	// Resolve optional project/area/tag filters.
 	var projectUUID, areaUUID, tagUUID string
 	if flagListProject != "" {
-		proj, err := s.resolveUUID(flagListProject)
+		proj, err := s.resolveListFilter(flagListProject, "project")
 		if err != nil {
 			return fmt.Errorf("resolve project: %w", err)
 		}
 		projectUUID = proj.uuid
 	}
 	if flagListArea != "" {
-		area, err := s.resolveUUID(flagListArea)
+		area, err := s.resolveListFilter(flagListArea, "area")
 		if err != nil {
 			return fmt.Errorf("resolve area: %w", err)
 		}
 		areaUUID = area.uuid
 	}
 	if flagListTag != "" {
-		tag, err := s.resolveUUID(flagListTag)
+		tag, err := s.resolveListFilter(flagListTag, "tag")
 		if err != nil {
 			return fmt.Errorf("resolve tag: %w", err)
 		}
@@ -105,18 +115,23 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	// Filter.
+	sidebarList = sidebarList && projectUUID == ""
+	anytimePreview := sidebarList && *destFilter == int(dongxi.TaskDestinationAnytime)
+	now := nowFunc()
+	tomorrow := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
 	var filtered []replayedItem
 	for _, t := range s.items {
 		if !t.isTaskEntity() {
 			continue
 		}
-		if toInt(t.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
+		kind := dongxi.TaskType(toInt(t.fields[dongxi.FieldType]))
+		if kind != dongxi.TaskTypeTask && !((sidebarList || showTrashed) && kind == dongxi.TaskTypeProject) {
 			continue
 		}
 
 		trashed := toBool(t.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(&t)
 		if showTrashed {
-			if !trashed {
+			if !toBool(t.fields[dongxi.FieldTrashed]) {
 				continue
 			}
 		} else {
@@ -125,34 +140,32 @@ func runList(cmd *cobra.Command, args []string) error {
 			}
 		}
 
-		status := toInt(t.fields[dongxi.FieldStatus])
-		if showCompleted {
-			if status != int(dongxi.TaskStatusCompleted) {
-				continue
-			}
-		} else if !showTrashed {
-			if status != int(dongxi.TaskStatusOpen) {
-				continue
-			}
+		if !showTrashed && !anyStatus && dongxi.TaskStatus(toInt(t.fields[dongxi.FieldStatus])) != statusFilter {
+			continue
 		}
 
 		if destFilter != nil && toInt(t.fields[dongxi.FieldDestination]) != *destFilter {
 			continue
 		}
-		if showToday && !isToday(t.fields, nowFunc()) {
+		if sidebarList && (!anytimePreview && s.parentProjectID(&t) != "" ||
+			t.fields[dongxi.FieldRepeatRule] != nil ||
+			toFloat(t.fields[dongxi.FieldScheduledDate]) >= float64(tomorrow.Unix())) {
+			continue
+		}
+		if showToday && !isToday(t.fields, now) {
 			continue
 		}
 		if showEvening && toInt(t.fields[dongxi.FieldStartBucket]) != 1 {
 			continue
 		}
-		if projectUUID != "" && firstString(t.fields[dongxi.FieldProjectIDs]) != projectUUID {
+		if projectUUID != "" && s.parentProjectID(&t) != projectUUID {
 			continue
 		}
 		if areaUUID != "" {
 			taskArea := firstString(t.fields[dongxi.FieldAreaIDs])
 			// Inherit area from parent project if task has none.
 			if taskArea == "" {
-				if projID := firstString(t.fields[dongxi.FieldProjectIDs]); projID != "" {
+				if projID := s.parentProjectID(&t); projID != "" {
 					if proj, ok := s.projects[projID]; ok {
 						taskArea = firstString(proj.fields[dongxi.FieldAreaIDs])
 					}
@@ -170,8 +183,31 @@ func runList(cmd *cobra.Command, args []string) error {
 
 	if showToday {
 		s.sortToday(filtered)
+	} else if anytimePreview {
+		filtered = s.anytimePreview(filtered)
+	} else if sidebarList {
+		s.sortSidebarList(filtered)
+	} else if showTrashed {
+		sort.SliceStable(filtered, func(i, j int) bool {
+			return toFloat(filtered[i].fields[dongxi.FieldModificationDate]) > toFloat(filtered[j].fields[dongxi.FieldModificationDate])
+		})
 	} else {
 		sortByIndex(filtered)
+	}
+
+	headingByID := make(map[string]replayedItem)
+	if projectUUID != "" {
+		headings := s.headingsForProject(projectUUID)
+		rank := make(map[string]int, len(headings))
+		for i, heading := range headings {
+			headingByID[heading.uuid] = heading
+			rank[heading.uuid] = i + 1
+		}
+		sort.SliceStable(filtered, func(i, j int) bool {
+			a := firstString(filtered[i].fields[dongxi.FieldActionGroupIDs])
+			b := firstString(filtered[j].fields[dongxi.FieldActionGroupIDs])
+			return rank[a] < rank[b]
+		})
 	}
 
 	if flagJSON {
@@ -182,56 +218,21 @@ func runList(cmd *cobra.Command, args []string) error {
 		return printJSON(out)
 	}
 
-	// Group by heading when listing tasks within a project.
-	if projectUUID != "" && !flagJSON {
-		headings := s.headingsForProject(projectUUID)
-		headingOrder := []string{""} // empty string = no heading
-		for _, h := range headings {
-			headingOrder = append(headingOrder, h.uuid)
-		}
-		headingTitles := map[string]string{}
-		for _, h := range headings {
-			headingTitles[h.uuid] = toStr(h.fields[dongxi.FieldTitle])
-		}
-
-		grouped := map[string][]replayedItem{}
-		for _, t := range filtered {
-			hID := firstString(t.fields[dongxi.FieldActionGroupIDs])
-			if _, ok := headingTitles[hID]; !ok {
-				hID = "" // not under a known heading
+	lastHeading := ""
+	for i, t := range filtered {
+		hID := firstString(t.fields[dongxi.FieldActionGroupIDs])
+		if heading, ok := headingByID[hID]; ok && hID != lastHeading {
+			if i > 0 {
+				fmt.Println()
 			}
-			grouped[hID] = append(grouped[hID], t)
+			fmt.Printf("  --- %s ---\n", toStr(heading.fields[dongxi.FieldTitle]))
+			lastHeading = hID
 		}
-
-		first := true
-		for _, hID := range headingOrder {
-			tasks, ok := grouped[hID]
-			if !ok || len(tasks) == 0 {
-				continue
-			}
-			if hID != "" {
-				if !first {
-					fmt.Println()
-				}
-				fmt.Printf("  --- %s ---\n", headingTitles[hID])
-			}
-			for _, t := range tasks {
-				title := toStr(t.fields[dongxi.FieldTitle])
-				if title == "" {
-					title = "(untitled)"
-				}
-				fmt.Printf("  %s  [%s]\n", title, t.uuid)
-			}
-			first = false
+		title := toStr(t.fields[dongxi.FieldTitle])
+		if title == "" {
+			title = "(untitled)"
 		}
-	} else {
-		for _, t := range filtered {
-			title := toStr(t.fields[dongxi.FieldTitle])
-			if title == "" {
-				title = "(untitled)"
-			}
-			fmt.Printf("  %s  [%s]\n", title, t.uuid)
-		}
+		fmt.Printf("  %s  [%s]\n", title, t.uuid)
 	}
 
 	if len(filtered) == 0 {
@@ -241,6 +242,27 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// resolveListFilter accepts a UUID, UUID prefix, or unique exact title.
+func (s *thingsState) resolveListFilter(value, kind string) (*replayedItem, error) {
+	if item, err := s.resolveUUID(value); err == nil && queryMatchesType(*item, kind) {
+		return item, nil
+	}
+	var match *replayedItem
+	for _, item := range s.byUUID {
+		if !queryMatchesType(*item, kind) || !strings.EqualFold(toStr(item.fields[dongxi.FieldTitle]), value) {
+			continue
+		}
+		if match != nil {
+			return nil, fmt.Errorf("ambiguous %s title %q; use its UUID", kind, value)
+		}
+		match = item
+	}
+	if match == nil {
+		return nil, fmt.Errorf("no %s found matching %q", kind, value)
+	}
+	return match, nil
 }
 
 func hasString(v any, target string) bool {
@@ -402,5 +424,25 @@ func (s *thingsState) sortToday(items []replayedItem) {
 		default:
 			return a.listIndex < b.listIndex
 		}
+	})
+}
+
+// sortSidebarList groups visible rows by area, with projects before to-dos.
+func (s *thingsState) sortSidebarList(items []replayedItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i].fields, items[j].fields
+		areaA := s.areas[firstString(a[dongxi.FieldAreaIDs])]
+		areaB := s.areas[firstString(b[dongxi.FieldAreaIDs])]
+		if areaA != areaB {
+			if areaA == nil || areaB == nil {
+				return areaA == nil
+			}
+			return toInt(areaA.fields[dongxi.FieldIndex]) < toInt(areaB.fields[dongxi.FieldIndex])
+		}
+		kindA, kindB := toInt(a[dongxi.FieldType]), toInt(b[dongxi.FieldType])
+		if kindA != kindB {
+			return kindA == int(dongxi.TaskTypeProject)
+		}
+		return toInt(a[dongxi.FieldIndex]) < toInt(b[dongxi.FieldIndex])
 	})
 }
