@@ -181,6 +181,50 @@ func sortTagHierarchy(tags []replayedItem) ([]replayedItem, map[string]int) {
 	return ordered, depth
 }
 
+func (s *thingsState) tagScope(tagUUID string) map[string]bool {
+	children := make(map[string][]string)
+	for i := range s.items {
+		item := &s.items[i]
+		if item.entity == string(dongxi.EntityTag) {
+			parent := firstString(item.fields[dongxi.FieldParentTagIDs])
+			children[parent] = append(children[parent], item.uuid)
+		}
+	}
+	scope := map[string]bool{tagUUID: true}
+	queue := []string{tagUUID}
+	for len(queue) > 0 {
+		parent := queue[0]
+		queue = queue[1:]
+		for _, child := range children[parent] {
+			if !scope[child] {
+				scope[child] = true
+				queue = append(queue, child)
+			}
+		}
+	}
+	return scope
+}
+
+func (s *thingsState) matchesTagView(item *replayedItem, scope map[string]bool) bool {
+	project := s.projects[s.parentProjectID(item)]
+	area := s.areas[s.itemAreaID(item)]
+	var projectArea *replayedItem
+	if project != nil {
+		projectArea = s.areas[firstString(project.fields[dongxi.FieldAreaIDs])]
+	}
+	for _, source := range []*replayedItem{item, project, area, projectArea} {
+		if source == nil {
+			continue
+		}
+		for _, tag := range toStringSlice(source.fields[dongxi.FieldTagIDs]) {
+			if scope[tag] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func runTag(cmd *cobra.Command, args []string) error {
 	s, client, historyKey, err := loadState()
 	if err != nil {

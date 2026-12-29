@@ -304,3 +304,34 @@ func TestRunUntagJSON(t *testing.T) {
 		t.Error("expected JSON output")
 	}
 }
+
+func TestTagViewIncludesNestedAndInheritedTags(t *testing.T) {
+	child := makeTag("child", "Child")
+	child["child"].(map[string]any)[dongxi.CommitKeyPayload].(map[string]any)[dongxi.FieldParentTagIDs] = []any{"parent"}
+	state := buildState(replayHistory([]map[string]any{
+		makeTag("parent", "Parent"),
+		child,
+		makeArea("area", "Area", func(p map[string]any) {
+			p[dongxi.FieldTagIDs] = []any{"child"}
+		}),
+		makeProject("project", "Project", func(p map[string]any) {
+			p[dongxi.FieldAreaIDs] = []any{"area"}
+		}),
+		makeTask("inherited", "Inherited task", func(p map[string]any) {
+			p[dongxi.FieldProjectIDs] = []any{"project"}
+		}),
+		makeTask("direct", "Directly assigned task", func(p map[string]any) {
+			p[dongxi.FieldTagIDs] = []any{"child"}
+		}),
+		makeTask("unrelated", "Unrelated task"),
+	}))
+	scope := state.tagScope("parent")
+	for _, id := range []string{"direct", "inherited"} {
+		if !state.matchesTagView(state.byUUID[id], scope) {
+			t.Errorf("%s should match its parent tag view", id)
+		}
+	}
+	if state.matchesTagView(state.byUUID["unrelated"], scope) {
+		t.Error("unrelated task should not match")
+	}
+}

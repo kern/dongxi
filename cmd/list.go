@@ -37,7 +37,7 @@ func init() {
 	listCmd.Flags().StringVarP(&flagListFilter, "filter", "f", "inbox", "Filter: inbox, today, anytime, evening, someday, completed, cancelled, trash, all (open), any-status")
 	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID or exact title")
 	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
-	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title")
+	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
 	rootCmd.AddCommand(listCmd)
 }
 
@@ -56,7 +56,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	showToday := false
 	sidebarList := false
 	filter := strings.ToLower(flagListFilter)
-	if cmd != nil && flagListProject != "" && !cmd.Flags().Changed("filter") {
+	if cmd != nil && (flagListProject != "" || flagListTag != "") && !cmd.Flags().Changed("filter") {
 		filter = "all"
 	}
 	switch filter {
@@ -116,6 +116,11 @@ func runList(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("resolve tag: %w", err)
 		}
 		tagUUID = tag.uuid
+	}
+
+	var tagScope map[string]bool
+	if tagUUID != "" {
+		tagScope = s.tagScope(tagUUID)
 	}
 
 	// Filter.
@@ -179,7 +184,7 @@ func runList(cmd *cobra.Command, args []string) error {
 				continue
 			}
 		}
-		if tagUUID != "" && !hasString(t.fields[dongxi.FieldTagIDs], tagUUID) {
+		if tagScope != nil && !s.matchesTagView(&t, tagScope) {
 			continue
 		}
 		filtered = append(filtered, t)
