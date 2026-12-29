@@ -41,7 +41,8 @@ type ItemOutput struct {
 	RepeatTemplate     string         `json:"repeat_template,omitempty"`
 	Evening            *bool          `json:"evening,omitempty"`
 
-	Projected bool `json:"projected,omitempty"`
+	Projected            bool `json:"projected,omitempty"`
+	WaitingForCompletion bool `json:"waiting_for_completion,omitempty"`
 
 	// Area projects are populated by areas --projects.
 	Projects *[]ItemOutput `json:"projects,omitempty"`

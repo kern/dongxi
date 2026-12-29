@@ -25,22 +25,14 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 	tasks := s.upcomingTasks(nowFunc())
 
 	if flagJSON {
-		type upcomingRow struct {
-			ItemOutput
-			WaitingForCompletion bool `json:"waiting_for_completion,omitempty"`
-		}
-		out := []upcomingRow{}
+		out := []ItemOutput{}
 		for _, t := range tasks {
 			item := s.itemToOutput(t.item)
 			if t.projected {
-				item.Projected = true
-				item.Destination = "upcoming"
-				item.Scheduled = time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
-				if t.deadline > 0 {
-					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
-				}
+				item = projectedUpcomingItem(item, t)
 			}
-			out = append(out, upcomingRow{ItemOutput: item, WaitingForCompletion: t.repeating})
+			item.WaitingForCompletion = t.repeating
+			out = append(out, item)
 		}
 		return printJSON(out)
 	}
@@ -90,6 +82,16 @@ type scheduledTask struct {
 	sortDate  float64
 	repeating bool
 	projected bool
+}
+
+func projectedUpcomingItem(item ItemOutput, date scheduledTask) ItemOutput {
+	item.Projected = true
+	item.Destination = "upcoming"
+	item.Scheduled = time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02")
+	if date.deadline > 0 {
+		item.Deadline = time.Unix(int64(date.deadline), 0).UTC().Format("2006-01-02")
+	}
+	return item
 }
 
 func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {

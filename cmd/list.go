@@ -35,7 +35,7 @@ Examples:
 }
 
 func init() {
-	listCmd.Flags().StringVarP(&flagListFilter, "filter", "f", "inbox", "Filter: inbox, today, anytime, evening, someday, completed, cancelled, trash, all (open), any-status")
+	listCmd.Flags().StringVarP(&flagListFilter, "filter", "f", "inbox", "Filter: inbox, today, anytime, evening, someday, repeating, completed, cancelled, trash, all (open), any-status")
 	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID or exact title")
 	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
 	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
@@ -55,6 +55,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	showTrashed := false
 	showEvening := false
 	showToday := false
+	showRepeating := false
 	sidebarList := false
 	filter := strings.ToLower(flagListFilter)
 	defaultFilter := cmd != nil && !cmd.Flags().Changed("filter")
@@ -83,6 +84,8 @@ func runList(cmd *cobra.Command, args []string) error {
 		sidebarList = true
 		d := int(dongxi.TaskDestinationSomeday)
 		destFilter = &d
+	case "repeating":
+		showRepeating = true
 	case "completed":
 		statusFilter = dongxi.TaskStatusCompleted
 	case "cancelled":
@@ -94,7 +97,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	case "all":
 		// no filter
 	default:
-		return fmt.Errorf("unknown filter %q: must be inbox, today, anytime, evening, someday, completed, cancelled, trash, all, or any-status", flagListFilter)
+		return fmt.Errorf("unknown filter %q: must be inbox, today, anytime, evening, someday, repeating, completed, cancelled, trash, all, or any-status", flagListFilter)
 	}
 
 	// Resolve optional project/area/tag filters.
@@ -170,6 +173,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		if showEvening && toInt(t.fields[dongxi.FieldStartBucket]) != 1 {
 			continue
 		}
+		if showRepeating && t.fields[dongxi.FieldRepeatRule] == nil && s.repeatTemplate(&t) == nil {
+			continue
+		}
 		if areaView && (s.parentProjectID(&t) != "" || t.fields[dongxi.FieldRepeatRule] != nil) {
 			continue
 		}
@@ -196,7 +202,10 @@ func runList(cmd *cobra.Command, args []string) error {
 		filtered = append(filtered, t)
 	}
 
-	if showToday {
+	var repeatDates map[string]scheduledTask
+	if showRepeating {
+		repeatDates = s.sortRepeating(filtered, now)
+	} else if showToday {
 		s.sortToday(filtered)
 	} else if anytimePreview {
 		filtered = s.anytimePreview(filtered)
@@ -214,7 +223,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	headingByID := make(map[string]replayedItem)
-	if projectUUID != "" && !showTrashed {
+	if projectUUID != "" && !showTrashed && !showRepeating {
 		headings := s.headingsForProject(projectUUID)
 		rank := make(map[string]int, len(headings))
 		for i, heading := range headings {
@@ -243,7 +252,13 @@ func runList(cmd *cobra.Command, args []string) error {
 	if flagJSON {
 		out := []ItemOutput{}
 		for _, t := range filtered {
-			out = append(out, s.itemToOutput(&t))
+			item := s.itemToOutput(&t)
+			if date := repeatDates[t.uuid]; date.projected {
+				item = projectedUpcomingItem(item, date)
+			} else {
+				item.WaitingForCompletion = date.repeating
+			}
+			out = append(out, item)
 		}
 		return printJSON(out)
 	}
@@ -269,6 +284,11 @@ func runList(cmd *cobra.Command, args []string) error {
 		title := toStr(t.fields[dongxi.FieldTitle])
 		if title == "" {
 			title = "(untitled)"
+		}
+		if date := repeatDates[t.uuid]; date.projected {
+			title += "  (" + time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02") + ")"
+		} else if date.repeating {
+			title += "  (waiting)"
 		}
 		fmt.Printf("  %s  [%s]\n", title, t.uuid)
 	}
