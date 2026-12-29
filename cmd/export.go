@@ -114,7 +114,12 @@ func runExport(cmd *cobra.Command, args []string) error {
 
 	var outputs []ItemOutput
 	for i := range items {
-		outputs = append(outputs, s.itemToOutput(&items[i]))
+		row := s.itemToOutput(&items[i])
+		if row.Type == "project" {
+			total, completed := s.projectProgress(row.UUID)
+			row.TasksTotal, row.TasksCompleted = &total, &completed
+		}
+		outputs = append(outputs, row)
 	}
 
 	// Determine writer.
@@ -204,6 +209,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
 		"closed_at", "cancelled_at", "in_trash", "effectively_trashed",
 		"parent_tag_uuid", "parent_tag", "repeat_template_uuid", "repeat_template",
+		"tasks_total", "tasks_completed",
 	}
 	if err := cw.Write(header); err != nil {
 		return err
@@ -243,6 +249,14 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			effectivelyTrashed = strconv.FormatBool(*item.EffectivelyTrashed)
 		}
 
+		var tasksTotal, tasksCompleted string
+		if item.TasksTotal != nil {
+			tasksTotal = strconv.Itoa(*item.TasksTotal)
+		}
+		if item.TasksCompleted != nil {
+			tasksCompleted = strconv.Itoa(*item.TasksCompleted)
+		}
+
 		row := []string{
 			item.UUID,
 			item.Entity,
@@ -276,6 +290,8 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			item.ParentTag,
 			item.RepeatTemplateUUID,
 			item.RepeatTemplate,
+			tasksTotal,
+			tasksCompleted,
 		}
 		if err := cw.Write(row); err != nil {
 			return err
