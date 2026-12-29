@@ -43,7 +43,7 @@ func TestRunSummaryEmpty(t *testing.T) {
 	if !strings.Contains(output, "Tasks: 0 open, 0 completed, 0 cancelled (0 total)") {
 		t.Errorf("expected zero counts, got:\n%s", output)
 	}
-	if !strings.Contains(output, "Projects: 0 open, 0 completed (0 total)") {
+	if !strings.Contains(output, "Projects: 0 open, 0 completed, 0 cancelled (0 total)") {
 		t.Error("expected zero project counts")
 	}
 	if !strings.Contains(output, "Areas: 0") {
@@ -521,7 +521,7 @@ func TestRunSummaryCompletedProjects(t *testing.T) {
 
 	output := captureSummaryOutput(t, false)
 
-	if !strings.Contains(output, "Projects: 2 open, 1 completed (4 total)") {
+	if !strings.Contains(output, "Projects: 2 open, 1 completed, 1 cancelled (4 total)") {
 		t.Errorf("expected project counts, got:\n%s", output)
 	}
 

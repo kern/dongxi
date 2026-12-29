@@ -34,11 +34,13 @@ type summaryOverview struct {
 	TodayCount        int `json:"today_count"`
 	EveningCount      int `json:"evening_count"`
 	SomedayCount      int `json:"someday_count"`
+	SomedayViewCount  int `json:"someday_view_count"`
 	UpcomingCount     int `json:"upcoming_count"`
 	OverdueCount      int `json:"overdue_count"`
 	TotalProjects     int `json:"total_projects"`
 	OpenProjects      int `json:"open_projects"`
 	CompletedProjects int `json:"completed_projects"`
+	CancelledProjects int `json:"cancelled_projects"`
 	TotalAreas        int `json:"total_areas"`
 	TotalTags         int `json:"total_tags"`
 }
@@ -200,16 +202,8 @@ func runSummary(cmd *cobra.Command, args []string) error {
 				overview.SomedayCount++
 			}
 
-			// Upcoming: has scheduled date in the future.
-			if sr := toFloat(item.fields[dongxi.FieldScheduledDate]); sr > 0 {
-				scheduledTime := time.Unix(int64(sr), 0).UTC()
-				if scheduledTime.After(todayStart) {
-					overview.UpcomingCount++
-				}
-			}
-
 			// Overdue: has deadline before today and still open.
-			if dd := toFloat(item.fields[dongxi.FieldDeadline]); dd > 0 {
+			if dd := taskDeadline(item.fields); dd > 0 {
 				deadlineTime := time.Unix(int64(dd), 0).UTC()
 				if deadlineTime.Before(todayStart) {
 					overview.OverdueCount++
@@ -269,6 +263,10 @@ func runSummary(cmd *cobra.Command, args []string) error {
 			overview.CompletedProjects++
 			continue
 		}
+		if status == dongxi.TaskStatusCancelled {
+			overview.CancelledProjects++
+			continue
+		}
 		if status != dongxi.TaskStatusOpen {
 			continue
 		}
@@ -315,7 +313,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		if sr := toFloat(item.fields[dongxi.FieldScheduledDate]); sr > 0 {
 			sp.Scheduled = time.Unix(int64(sr), 0).UTC().Format("2006-01-02")
 		}
-		if dd := toFloat(item.fields[dongxi.FieldDeadline]); dd > 0 {
+		if dd := taskDeadline(item.fields); dd > 0 {
 			sp.Deadline = time.Unix(int64(dd), 0).UTC().Format("2006-01-02")
 		}
 
@@ -417,6 +415,21 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		return toInt(a.fields[dongxi.FieldIndex]) < toInt(b.fields[dongxi.FieldIndex])
 	})
 
+	overview.UpcomingCount = len(s.upcomingTasks(now))
+	for i := range s.items {
+		item := &s.items[i]
+		f := item.fields
+		kind := dongxi.TaskType(toInt(f[dongxi.FieldType]))
+		if item.isTaskEntity() && (kind == dongxi.TaskTypeProject || kind == dongxi.TaskTypeTask) &&
+			dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) == dongxi.TaskStatusOpen &&
+			dongxi.TaskDestination(toInt(f[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday &&
+			s.parentProjectID(item) == "" && f[dongxi.FieldRepeatRule] == nil &&
+			toFloat(f[dongxi.FieldScheduledDate]) < float64(todayStart.AddDate(0, 0, 1).Unix()) &&
+			!toBool(f[dongxi.FieldTrashed]) && !s.isOrphanedByTrashedParent(item) {
+			overview.SomedayViewCount++
+		}
+	}
+
 	out := summaryOutput{
 		Overview:           overview,
 		Areas:              areas,
@@ -440,11 +453,11 @@ func printSummaryHuman(out summaryOutput) {
 
 	fmt.Printf("Tasks: %d open, %d completed, %d cancelled (%d total)\n",
 		o.OpenTasks, o.CompletedTasks, o.CancelledTasks, o.TotalTasks)
-	fmt.Printf("Inbox: %d | Today: %d (%d evening) | Someday: %d\n",
-		o.InboxCount, o.TodayCount, o.EveningCount, o.SomedayCount)
+	fmt.Printf("Inbox: %d | Today: %d (%d evening) | Someday: %d to-dos (%d rows in view)\n",
+		o.InboxCount, o.TodayCount, o.EveningCount, o.SomedayCount, o.SomedayViewCount)
 	fmt.Printf("Upcoming: %d | Overdue: %d\n", o.UpcomingCount, o.OverdueCount)
-	fmt.Printf("Projects: %d open, %d completed (%d total)\n",
-		o.OpenProjects, o.CompletedProjects, o.TotalProjects)
+	fmt.Printf("Projects: %d open, %d completed, %d cancelled (%d total)\n",
+		o.OpenProjects, o.CompletedProjects, o.CancelledProjects, o.TotalProjects)
 	fmt.Printf("Areas: %d\n", o.TotalAreas)
 
 	if len(out.Areas) > 0 || len(out.UnassignedProjects) > 0 {

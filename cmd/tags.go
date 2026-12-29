@@ -8,9 +8,30 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var flagTagsItems bool
+
+type tagUsage struct {
+	Open      int `json:"open"`
+	Completed int `json:"completed"`
+	Cancelled int `json:"cancelled"`
+	Trashed   int `json:"trashed"`
+}
+
+type tagListItem struct {
+	ItemOutput
+	TaskCount int           `json:"task_count"`
+	Counts    tagUsage      `json:"counts"`
+	Items     *[]ItemOutput `json:"items,omitempty"`
+}
+
+func init() {
+	tagsCmd.Flags().BoolVar(&flagTagsItems, "items", false, "Include to-dos directly assigned to each tag, including logged and trashed to-dos")
+}
+
 var tagsCmd = &cobra.Command{
 	Use:   "tags",
-	Short: "List all tags",
+	Short: "List tags and count directly tagged to-dos by status",
+	Long:  "Count directly tagged to-dos by status. Task count is the open, untrashed count. Trashed includes to-dos hidden by a trashed parent. Inherited tags are excluded.",
 	RunE:  runTags,
 }
 
@@ -44,24 +65,70 @@ func runTags(cmd *cobra.Command, args []string) error {
 
 	sortByIndex(filtered)
 
-	if flagJSON {
-		out := []ItemOutput{}
-		for _, item := range filtered {
-			out = append(out, s.itemToOutput(&item))
+	counts := make(map[string]tagUsage)
+	tagItems := make(map[string][]ItemOutput)
+	for i := range s.items {
+		item := &s.items[i]
+		if !item.isTaskEntity() || dongxi.TaskType(toInt(item.fields[dongxi.FieldType])) != dongxi.TaskTypeTask {
+			continue
 		}
+		tags := toStringSlice(item.fields[dongxi.FieldTagIDs])
+		if len(tags) == 0 {
+			continue
+		}
+		trashed := toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(item)
+		status := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus]))
+		for _, id := range tags {
+			usage := counts[id]
+			switch {
+			case trashed:
+				usage.Trashed++
+			case status == dongxi.TaskStatusOpen:
+				usage.Open++
+			case status == dongxi.TaskStatusCompleted:
+				usage.Completed++
+			case status == dongxi.TaskStatusCancelled:
+				usage.Cancelled++
+			}
+			counts[id] = usage
+			if flagTagsItems {
+				tagItems[id] = append(tagItems[id], s.itemToOutput(item))
+			}
+		}
+	}
+
+	out := []tagListItem{}
+	for _, item := range filtered {
+		usage := counts[item.uuid]
+		row := tagListItem{ItemOutput: s.itemToOutput(&item), TaskCount: usage.Open, Counts: usage}
+		if flagTagsItems {
+			items := append([]ItemOutput{}, tagItems[item.uuid]...)
+			row.Items = &items
+		}
+		out = append(out, row)
+	}
+	if flagJSON {
 		return printJSON(out)
 	}
 
-	for _, item := range filtered {
-		title := toStr(item.fields[dongxi.FieldTitle])
+	for _, tag := range out {
+		title := tag.Title
 		if title == "" {
 			title = "(untitled)"
 		}
-		shortcut := toStr(item.fields[dongxi.FieldShortcut])
-		if shortcut != "" {
-			fmt.Printf("  %s  (shortcut: %s)  [%s]\n", title, shortcut, item.uuid)
-		} else {
-			fmt.Printf("  %s  [%s]\n", title, item.uuid)
+		if tag.Shortcut != "" {
+			title += fmt.Sprintf("  (shortcut: %s)", tag.Shortcut)
+		}
+		fmt.Printf("  %s  [%s]  %d open, %d completed, %d cancelled, %d trashed\n",
+			title, tag.UUID, tag.Counts.Open, tag.Counts.Completed, tag.Counts.Cancelled, tag.Counts.Trashed)
+		if tag.Items != nil {
+			for _, item := range *tag.Items {
+				status := item.Status
+				if item.EffectivelyTrashed != nil && *item.EffectivelyTrashed {
+					status = "trashed"
+				}
+				fmt.Printf("    %s  (%s)  [%s]\n", item.Title, status, item.UUID)
+			}
 		}
 	}
 

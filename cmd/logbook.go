@@ -10,6 +10,15 @@ import (
 )
 
 var flagLogbookLimit int
+var flagLogbookGroup string
+var flagLogbookAfter string
+var flagLogbookBefore string
+
+type closureCount struct {
+	Group     string `json:"group"`
+	Completed int    `json:"completed"`
+	Cancelled int    `json:"cancelled"`
+}
 
 var logbookCmd = &cobra.Command{
 	Use:   "logbook",
@@ -18,10 +27,34 @@ var logbookCmd = &cobra.Command{
 }
 
 func init() {
-	logbookCmd.Flags().IntVarP(&flagLogbookLimit, "limit", "n", 20, "Number of tasks to show")
+	logbookCmd.Flags().IntVarP(&flagLogbookLimit, "limit", "n", 20, "Number of rows to show (0 for all); grouping uses all matching to-dos")
+	logbookCmd.Flags().StringVar(&flagLogbookGroup, "group-by", "", "Count to-dos by closure year or area: year, area")
+	logbookCmd.Flags().StringVar(&flagLogbookAfter, "closed-after", "", "Closed on or after local date, inclusive (YYYY-MM-DD)")
+	logbookCmd.Flags().StringVar(&flagLogbookBefore, "closed-before", "", "Closed before local date, exclusive (YYYY-MM-DD)")
 }
 
 func runLogbook(cmd *cobra.Command, args []string) error {
+	if flagLogbookGroup != "" && flagLogbookGroup != "year" && flagLogbookGroup != "area" {
+		return fmt.Errorf("invalid --group-by %q: expected year or area", flagLogbookGroup)
+	}
+	var after, before time.Time
+	for _, bound := range []struct {
+		name, value string
+		date        *time.Time
+	}{
+		{"closed-after", flagLogbookAfter, &after},
+		{"closed-before", flagLogbookBefore, &before},
+	} {
+		if bound.value == "" {
+			continue
+		}
+		date, err := time.ParseInLocation("2006-01-02", bound.value, time.Local)
+		if err != nil {
+			return fmt.Errorf("invalid --%s %q: expected YYYY-MM-DD", bound.name, bound.value)
+		}
+		*bound.date = date
+	}
+
 	s, _, _, err := loadState()
 	if err != nil {
 		return err
@@ -34,6 +67,7 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 	}
 
 	var tasks []completedTask
+	counts := make(map[string]closureCount)
 	for _, item := range s.items {
 		if !item.isTaskEntity() {
 			continue
@@ -54,7 +88,65 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 			title = "(untitled)"
 		}
 		sp := toFloat(item.fields[dongxi.FieldStopDate])
+		date := time.Unix(int64(sp), 0).Local()
+		if !after.IsZero() && (sp <= 0 || date.Before(after)) ||
+			!before.IsZero() && (sp <= 0 || !date.Before(before)) {
+			continue
+		}
+		if flagLogbookGroup != "" {
+			if dongxi.TaskType(toInt(item.fields[dongxi.FieldType])) != dongxi.TaskTypeTask {
+				continue
+			}
+			group := s.itemAreaID(&item)
+			label := s.areaTitle(group)
+			if flagLogbookGroup == "year" {
+				group, label = "", "Unknown"
+				if sp > 0 {
+					group = date.Format("2006")
+					label = group
+				}
+			} else if label == "" {
+				label = "Unassigned"
+			}
+			count := counts[group]
+			count.Group = label
+			if status == dongxi.TaskStatusCompleted {
+				count.Completed++
+			} else {
+				count.Cancelled++
+			}
+			counts[group] = count
+			continue
+		}
 		tasks = append(tasks, completedTask{title: title, uuid: item.uuid, completedAt: sp})
+	}
+
+	if flagLogbookGroup != "" {
+		keys := make([]string, 0, len(counts))
+		for key := range counts {
+			keys = append(keys, key)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := counts[keys[i]].Group, counts[keys[j]].Group
+			if a == b {
+				return keys[i] < keys[j]
+			}
+			if flagLogbookGroup == "year" {
+				return a > b
+			}
+			return a < b
+		})
+		out := make([]closureCount, 0, len(keys))
+		for _, key := range keys {
+			out = append(out, counts[key])
+		}
+		if flagJSON {
+			return printJSON(out)
+		}
+		for _, count := range out {
+			fmt.Printf("  %s  %d completed, %d cancelled\n", count.Group, count.Completed, count.Cancelled)
+		}
+		return nil
 	}
 
 	// Sort by completion date, most recent first.

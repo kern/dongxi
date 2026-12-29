@@ -22,17 +22,72 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	type scheduledTask struct {
-		item      *replayedItem
-		title     string
-		uuid      string
-		deadline  float64
-		sortDate  float64
-		repeating bool
-		projected bool
+	tasks := s.upcomingTasks(nowFunc())
+
+	if flagJSON {
+		out := []ItemOutput{}
+		for _, t := range tasks {
+			item := s.itemToOutput(t.item)
+			if t.projected {
+				item.Destination = "upcoming"
+				item.Scheduled = time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
+				if t.deadline > 0 {
+					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
+				}
+			}
+			out = append(out, item)
+		}
+		return printJSON(out)
 	}
 
-	now := nowFunc()
+	// Group by date for human-readable output.
+	lastDate := ""
+	printedRepeating := false
+	for _, t := range tasks {
+		dateStr := time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
+		if t.repeating {
+			if !printedRepeating {
+				if lastDate != "" {
+					fmt.Println()
+				}
+				fmt.Println("Repeating To-Dos")
+				printedRepeating = true
+			}
+		} else if dateStr != lastDate {
+			if lastDate != "" {
+				fmt.Println()
+			}
+			// Format with weekday for readability.
+			dt := time.Unix(int64(t.sortDate), 0).UTC()
+			fmt.Printf("%s (%s)\n", dateStr, dt.Weekday().String()[:3])
+			lastDate = dateStr
+		}
+		dl := ""
+		if t.deadline > 0 {
+			dl = fmt.Sprintf(" (deadline: %s)", time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02"))
+		}
+		fmt.Printf("  %s%s  [%s]\n", t.title, dl, t.uuid)
+	}
+
+	if len(tasks) == 0 {
+		fmt.Println("  (no upcoming tasks)")
+	} else {
+		fmt.Printf("\n%d task(s)\n", len(tasks))
+	}
+	return nil
+}
+
+type scheduledTask struct {
+	item      *replayedItem
+	title     string
+	uuid      string
+	deadline  float64
+	sortDate  float64
+	repeating bool
+	projected bool
+}
+
+func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 	tomorrow := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
 	var tasks []scheduledTask
 	// Generated occurrences link back to the template by UUID.
@@ -116,55 +171,5 @@ func runUpcoming(cmd *cobra.Command, args []string) error {
 		return tasks[i].sortDate < tasks[j].sortDate
 	})
 
-	if flagJSON {
-		out := []ItemOutput{}
-		for _, t := range tasks {
-			item := s.itemToOutput(t.item)
-			if t.projected {
-				item.Destination = "upcoming"
-				item.Scheduled = time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
-				if t.deadline > 0 {
-					item.Deadline = time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02")
-				}
-			}
-			out = append(out, item)
-		}
-		return printJSON(out)
-	}
-
-	// Group by date for human-readable output.
-	lastDate := ""
-	printedRepeating := false
-	for _, t := range tasks {
-		dateStr := time.Unix(int64(t.sortDate), 0).UTC().Format("2006-01-02")
-		if t.repeating {
-			if !printedRepeating {
-				if lastDate != "" {
-					fmt.Println()
-				}
-				fmt.Println("Repeating To-Dos")
-				printedRepeating = true
-			}
-		} else if dateStr != lastDate {
-			if lastDate != "" {
-				fmt.Println()
-			}
-			// Format with weekday for readability.
-			dt := time.Unix(int64(t.sortDate), 0).UTC()
-			fmt.Printf("%s (%s)\n", dateStr, dt.Weekday().String()[:3])
-			lastDate = dateStr
-		}
-		dl := ""
-		if t.deadline > 0 {
-			dl = fmt.Sprintf(" (deadline: %s)", time.Unix(int64(t.deadline), 0).UTC().Format("2006-01-02"))
-		}
-		fmt.Printf("  %s%s  [%s]\n", t.title, dl, t.uuid)
-	}
-
-	if len(tasks) == 0 {
-		fmt.Println("  (no upcoming tasks)")
-	} else {
-		fmt.Printf("\n%d task(s)\n", len(tasks))
-	}
-	return nil
+	return tasks
 }
