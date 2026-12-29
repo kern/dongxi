@@ -3,7 +3,9 @@ package cmd
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/kern/dongxi/dongxi"
 )
@@ -1360,5 +1362,30 @@ func TestQueryJSONNoResults(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(out), []byte("null")) {
 		t.Error("expected null JSON for no results")
+	}
+}
+
+func TestQueryDateBoundsAndSentinel(t *testing.T) {
+	resetQueryFlags(t)
+	date, _ := time.Parse("2006-01-02", "2026-12-23")
+	setupMockState(t, []map[string]any{
+		makeTask("dated", "Real deadline", func(p map[string]any) {
+			p[dongxi.FieldDeadline] = float64(date.Unix())
+		}),
+		makeTask("template", "Placeholder deadline", func(p map[string]any) {
+			p[dongxi.FieldDeadline] = float64(dongxi.RepeatEndNever)
+		}),
+	})
+	flagQueryHasDeadline = true
+	flagQueryDeadlineAfter = "2026-12-23"
+	flagQueryDeadlineBefore = "2026-12-24"
+	out, err := runQueryCapture(t, nil)
+	if err != nil || !strings.Contains(out, "Real deadline") || strings.Contains(out, "Placeholder deadline") {
+		t.Fatalf("inclusive lower bound: output %q, error %v", out, err)
+	}
+	flagQueryDeadlineBefore = "2026-12-23"
+	out, err = runQueryCapture(t, nil)
+	if err != nil || strings.Contains(out, "Real deadline") {
+		t.Fatalf("exclusive upper bound: output %q, error %v", out, err)
 	}
 }

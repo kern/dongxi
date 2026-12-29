@@ -143,6 +143,24 @@ func (s *thingsState) parentProjectID(item *replayedItem) string {
 	return ""
 }
 
+func (s *thingsState) itemAreaID(item *replayedItem) string {
+	if area := firstString(item.fields[dongxi.FieldAreaIDs]); area != "" {
+		return area
+	}
+	if project := s.projects[s.parentProjectID(item)]; project != nil {
+		return firstString(project.fields[dongxi.FieldAreaIDs])
+	}
+	return ""
+}
+
+func taskDeadline(fields map[string]any) float64 {
+	deadline := toFloat(fields[dongxi.FieldDeadline])
+	if deadline == float64(dongxi.RepeatEndNever) {
+		return 0
+	}
+	return deadline
+}
+
 // areaTitle returns the title for an area UUID, or "".
 func (s *thingsState) areaTitle(uuid string) string {
 	if a, ok := s.areas[uuid]; ok {

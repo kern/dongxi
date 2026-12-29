@@ -29,6 +29,14 @@ var (
 	flagQueryHasChecklist    bool
 	flagQueryHasTags         bool
 	flagQueryHasDeadline     bool
+	flagQueryRepeating       bool
+	flagQueryNoArea          bool
+	flagQueryNoProject       bool
+	flagQueryNoTags          bool
+	flagQueryClosedBefore    string
+	flagQueryClosedAfter     string
+	flagQueryOverdue         bool
+	flagQueryDueSoon         bool
 	flagQueryCount           bool
 	flagQueryIncludeTrashed  bool
 )
@@ -50,6 +58,7 @@ Examples:
   dongxi query --evening                      # Only evening tasks
   dongxi query --has-notes                    # Only items with notes
   dongxi query --count                        # Just print count`,
+	Args: cobra.MaximumNArgs(1),
 	RunE: runQuery,
 }
 
@@ -58,20 +67,28 @@ func init() {
 	queryCmd.Flags().StringVar(&flagQueryType, "type", "all", "Item type: task, project, heading, area, tag, checklist, all")
 	queryCmd.Flags().StringVar(&flagQueryStatus, "status", "open", "Status filter: open, completed, cancelled, any")
 	queryCmd.Flags().StringVar(&flagQueryDestination, "destination", "any", "Destination: inbox, today, evening, someday, any")
-	queryCmd.Flags().StringVar(&flagQueryArea, "area", "", "Filter by area UUID")
-	queryCmd.Flags().StringVar(&flagQueryProject, "project", "", "Filter by project UUID")
-	queryCmd.Flags().StringVar(&flagQueryTag, "tag", "", "Filter by tag UUID")
-	queryCmd.Flags().StringVar(&flagQueryScheduledBefore, "scheduled-before", "", "Scheduled before date (YYYY-MM-DD)")
-	queryCmd.Flags().StringVar(&flagQueryScheduledAfter, "scheduled-after", "", "Scheduled after date (YYYY-MM-DD)")
-	queryCmd.Flags().StringVar(&flagQueryDeadlineBefore, "deadline-before", "", "Deadline before date (YYYY-MM-DD)")
-	queryCmd.Flags().StringVar(&flagQueryDeadlineAfter, "deadline-after", "", "Deadline after date (YYYY-MM-DD)")
-	queryCmd.Flags().StringVar(&flagQueryCreatedBefore, "created-before", "", "Created before date (YYYY-MM-DD)")
-	queryCmd.Flags().StringVar(&flagQueryCreatedAfter, "created-after", "", "Created after date (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryArea, "area", "", "Filter by area UUID or exact title")
+	queryCmd.Flags().StringVar(&flagQueryProject, "project", "", "Filter by project UUID or exact title")
+	queryCmd.Flags().StringVar(&flagQueryTag, "tag", "", "Filter by tag UUID or exact title")
+	queryCmd.Flags().StringVar(&flagQueryScheduledBefore, "scheduled-before", "", "Scheduled before date, exclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryScheduledAfter, "scheduled-after", "", "Scheduled on or after date, inclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryDeadlineBefore, "deadline-before", "", "Deadline before date, exclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryDeadlineAfter, "deadline-after", "", "Deadline on or after date, inclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryCreatedBefore, "created-before", "", "Created before date, exclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryCreatedAfter, "created-after", "", "Created on or after date, inclusive (YYYY-MM-DD)")
 	queryCmd.Flags().BoolVar(&flagQueryEvening, "evening", false, "Only evening tasks")
 	queryCmd.Flags().BoolVar(&flagQueryHasNotes, "has-notes", false, "Only items with notes")
 	queryCmd.Flags().BoolVar(&flagQueryHasChecklist, "has-checklist", false, "Only items with checklist items")
 	queryCmd.Flags().BoolVar(&flagQueryHasTags, "has-tags", false, "Only items with tags")
 	queryCmd.Flags().BoolVar(&flagQueryHasDeadline, "has-deadline", false, "Only items with a deadline")
+	queryCmd.Flags().BoolVar(&flagQueryRepeating, "repeating", false, "Only open, untrashed repeating to-do templates")
+	queryCmd.Flags().BoolVar(&flagQueryNoArea, "no-area", false, "Only to-dos without a direct or project-inherited area")
+	queryCmd.Flags().BoolVar(&flagQueryNoProject, "no-project", false, "Only to-dos without a project")
+	queryCmd.Flags().BoolVar(&flagQueryNoTags, "no-tags", false, "Only to-dos without directly assigned tags")
+	queryCmd.Flags().StringVar(&flagQueryClosedBefore, "closed-before", "", "Closed before local date, exclusive (YYYY-MM-DD)")
+	queryCmd.Flags().StringVar(&flagQueryClosedAfter, "closed-after", "", "Closed on or after local date, inclusive (YYYY-MM-DD)")
+	queryCmd.Flags().BoolVar(&flagQueryOverdue, "overdue", false, "Only open to-dos with a deadline before today")
+	queryCmd.Flags().BoolVar(&flagQueryDueSoon, "due-soon", false, "Only open to-dos due today or in the next seven days")
 	queryCmd.Flags().BoolVar(&flagQueryCount, "count", false, "Just print the count")
 	queryCmd.Flags().BoolVar(&flagQueryIncludeTrashed, "include-trashed", false, "Include trashed items")
 }
@@ -108,41 +125,37 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Parse date filters.
-	parseDateFlag := func(val, name string) (float64, error) {
-		if val == "" {
-			return 0, nil
+	now := nowFunc()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	dateFilters := []struct {
+		field, name, before, after string
+		location                   *time.Location
+		lower, upper               *float64
+	}{
+		{dongxi.FieldScheduledDate, "scheduled", flagQueryScheduledBefore, flagQueryScheduledAfter, time.UTC, nil, nil},
+		{dongxi.FieldDeadline, "deadline", flagQueryDeadlineBefore, flagQueryDeadlineAfter, time.UTC, nil, nil},
+		{dongxi.FieldCreationDate, "created", flagQueryCreatedBefore, flagQueryCreatedAfter, time.UTC, nil, nil},
+		{dongxi.FieldStopDate, "closed", flagQueryClosedBefore, flagQueryClosedAfter, now.Location(), nil, nil},
+	}
+	for i := range dateFilters {
+		filter := &dateFilters[i]
+		for _, bound := range []struct {
+			suffix, value string
+			result        **float64
+		}{
+			{"before", filter.before, &filter.upper},
+			{"after", filter.after, &filter.lower},
+		} {
+			if bound.value == "" {
+				continue
+			}
+			date, err := time.ParseInLocation("2006-01-02", bound.value, filter.location)
+			if err != nil {
+				return fmt.Errorf("invalid date for --%s-%s: %q (expected YYYY-MM-DD)", filter.name, bound.suffix, bound.value)
+			}
+			unix := float64(date.Unix())
+			*bound.result = &unix
 		}
-		t, err := time.Parse("2006-01-02", val)
-		if err != nil {
-			return 0, fmt.Errorf("invalid date for --%s: %q (expected YYYY-MM-DD)", name, val)
-		}
-		return float64(t.Unix()), nil
-	}
-
-	scheduledBefore, err := parseDateFlag(flagQueryScheduledBefore, "scheduled-before")
-	if err != nil {
-		return err
-	}
-	scheduledAfter, err := parseDateFlag(flagQueryScheduledAfter, "scheduled-after")
-	if err != nil {
-		return err
-	}
-	deadlineBefore, err := parseDateFlag(flagQueryDeadlineBefore, "deadline-before")
-	if err != nil {
-		return err
-	}
-	deadlineAfter, err := parseDateFlag(flagQueryDeadlineAfter, "deadline-after")
-	if err != nil {
-		return err
-	}
-	createdBefore, err := parseDateFlag(flagQueryCreatedBefore, "created-before")
-	if err != nil {
-		return err
-	}
-	createdAfter, err := parseDateFlag(flagQueryCreatedAfter, "created-after")
-	if err != nil {
-		return err
 	}
 
 	s, _, _, err := loadState()
@@ -150,7 +163,30 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	var projectID, areaID, tagID string
+	for _, filter := range []struct {
+		value, kind string
+		id          *string
+	}{
+		{flagQueryProject, "project", &projectID},
+		{flagQueryArea, "area", &areaID},
+		{flagQueryTag, "tag", &tagID},
+	} {
+		if filter.value == "" {
+			continue
+		}
+		item, err := s.resolveListFilter(filter.value, filter.kind)
+		if err != nil {
+			return err
+		}
+		*filter.id = item.uuid
+	}
+	if flagQueryType == "tag" && (projectID != "" || areaID != "" || flagQueryStatus == "completed" || flagQueryStatus == "cancelled") {
+		return fmt.Errorf("tags do not support project, area, completed, or cancelled filters")
+	}
+
 	var filtered []replayedItem
+items:
 	for _, item := range s.items {
 		// Type filter.
 		if !queryMatchesType(item, flagQueryType) {
@@ -209,7 +245,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 
 		// Checklist rows inherit project and area membership from their task.
-		if flagQueryArea != "" || flagQueryProject != "" {
+		if areaID != "" || projectID != "" {
 			owner := &item
 			if item.entity == string(dongxi.EntityChecklistItem) {
 				owner = s.byUUID[firstString(item.fields[dongxi.FieldTaskIDs])]
@@ -217,57 +253,54 @@ func runQuery(cmd *cobra.Command, args []string) error {
 			if owner == nil || !owner.isTaskEntity() {
 				continue
 			}
-			projectID := firstString(owner.fields[dongxi.FieldProjectIDs])
-			if flagQueryProject != "" && projectID != flagQueryProject {
+			parentProject := s.parentProjectID(owner)
+			if projectID != "" && parentProject != projectID {
 				continue
 			}
-			if flagQueryArea != "" {
-				areaID := firstString(owner.fields[dongxi.FieldAreaIDs])
-				if project := s.projects[projectID]; areaID == "" && project != nil {
-					areaID = firstString(project.fields[dongxi.FieldAreaIDs])
-				}
-				if areaID != flagQueryArea {
+			if areaID != "" {
+				if s.itemAreaID(owner) != areaID {
 					continue
 				}
 			}
 		}
 
 		// Tag filter.
-		if flagQueryTag != "" {
-			if !hasString(item.fields[dongxi.FieldTagIDs], flagQueryTag) {
+		if tagID != "" {
+			if !hasString(item.fields[dongxi.FieldTagIDs], tagID) {
 				continue
 			}
 		}
 
-		// Date filters.
-		if scheduledBefore > 0 || scheduledAfter > 0 {
-			sr := toFloat(item.fields[dongxi.FieldScheduledDate])
-			if scheduledBefore > 0 && (sr <= 0 || sr >= scheduledBefore) {
+		for _, filter := range dateFilters {
+			if filter.lower == nil && filter.upper == nil {
 				continue
 			}
-			if scheduledAfter > 0 && (sr <= 0 || sr < scheduledAfter) {
-				continue
+			value := toFloat(item.fields[filter.field])
+			if filter.field == dongxi.FieldDeadline {
+				value = taskDeadline(item.fields)
 			}
-		}
-
-		if deadlineBefore > 0 || deadlineAfter > 0 {
-			dd := toFloat(item.fields[dongxi.FieldDeadline])
-			if deadlineBefore > 0 && (dd <= 0 || dd >= deadlineBefore) {
-				continue
-			}
-			if deadlineAfter > 0 && (dd <= 0 || dd < deadlineAfter) {
-				continue
+			if value <= 0 || filter.lower != nil && value < *filter.lower || filter.upper != nil && value >= *filter.upper {
+				continue items
 			}
 		}
 
-		if createdBefore > 0 || createdAfter > 0 {
-			cd := toFloat(item.fields[dongxi.FieldCreationDate])
-			if createdBefore > 0 && (cd <= 0 || cd >= createdBefore) {
+		todo := item.isTaskEntity() && dongxi.TaskType(toInt(item.fields[dongxi.FieldType])) == dongxi.TaskTypeTask
+		open := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen
+		if flagQueryRepeating {
+			rule, _ := item.fields[dongxi.FieldRepeatRule].(map[string]any)
+			if !todo || !open || trashed || len(rule) == 0 || toBool(item.fields[dongxi.FieldRepeatPaused]) {
 				continue
 			}
-			if createdAfter > 0 && (cd <= 0 || cd < createdAfter) {
-				continue
-			}
+		}
+		if flagQueryNoArea && (!todo || s.itemAreaID(&item) != "") ||
+			flagQueryNoProject && (!todo || s.parentProjectID(&item) != "") ||
+			flagQueryNoTags && (!todo || len(toStringSlice(item.fields[dongxi.FieldTagIDs])) != 0) {
+			continue
+		}
+		deadline := taskDeadline(item.fields)
+		if flagQueryOverdue && (!todo || !open || trashed || deadline <= 0 || deadline >= float64(today.Unix())) ||
+			flagQueryDueSoon && (!todo || !open || trashed || deadline < float64(today.Unix()) || deadline >= float64(today.AddDate(0, 0, 8).Unix())) {
+			continue
 		}
 
 		// Evening filter.
@@ -295,7 +328,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 			}
 		}
 		if flagQueryHasDeadline {
-			if toFloat(item.fields[dongxi.FieldDeadline]) <= 0 {
+			if taskDeadline(item.fields) <= 0 {
 				continue
 			}
 		}
