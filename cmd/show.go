@@ -123,6 +123,11 @@ func runShow(cmd *cobra.Command, args []string) error {
 			}
 		}
 
+		if template := s.repeatTemplate(item); template != nil {
+			title := toStr(template.fields[dongxi.FieldTitle])
+			fmt.Fprintf(w, "Copy of repeating to-do:\t%s  [%s]\n", title, template.uuid)
+		}
+
 		if v := dongxi.NoteText(f[dongxi.FieldNote]); v != "" {
 			fmt.Fprintf(w, "Notes:\t%s\n", v)
 		}

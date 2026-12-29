@@ -177,7 +177,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 		"notes", "tags", "evening", "trashed",
 		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
 		"closed_at", "cancelled_at", "in_trash", "effectively_trashed",
-		"parent_tag_uuid", "parent_tag",
+		"parent_tag_uuid", "parent_tag", "repeat_template_uuid", "repeat_template",
 	}
 	if err := cw.Write(header); err != nil {
 		return err
@@ -248,6 +248,8 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			effectivelyTrashed,
 			item.ParentTagUUID,
 			item.ParentTag,
+			item.RepeatTemplateUUID,
+			item.RepeatTemplate,
 		}
 		if err := cw.Write(row); err != nil {
 			return err

@@ -36,8 +36,10 @@ type ItemOutput struct {
 	Notes              string   `json:"notes,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
 
-	RepeatRule map[string]any `json:"repeat_rule,omitempty"`
-	Evening    *bool          `json:"evening,omitempty"`
+	RepeatRule         map[string]any `json:"repeat_rule,omitempty"`
+	RepeatTemplateUUID string         `json:"repeat_template_uuid,omitempty"`
+	RepeatTemplate     string         `json:"repeat_template,omitempty"`
+	Evening            *bool          `json:"evening,omitempty"`
 
 	// Area projects are populated by areas --projects.
 	Projects *[]ItemOutput `json:"projects,omitempty"`
@@ -136,6 +138,10 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 			}
 		}
 		out.RepeatRule, _ = f[dongxi.FieldRepeatRule].(map[string]any)
+		if template := s.repeatTemplate(item); template != nil {
+			out.RepeatTemplateUUID = template.uuid
+			out.RepeatTemplate = toStr(template.fields[dongxi.FieldTitle])
+		}
 		out.Notes = dongxi.NoteText(f[dongxi.FieldNote])
 		if tg := toStringSlice(f[dongxi.FieldTagIDs]); len(tg) > 0 {
 			out.Tags = tg
@@ -165,6 +171,14 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 	}
 
 	return out
+}
+
+func (s *thingsState) repeatTemplate(item *replayedItem) *replayedItem {
+	template := s.byUUID[firstString(item.fields[dongxi.FieldReminders])]
+	if template != nil && template.isTaskEntity() && template.fields[dongxi.FieldRepeatRule] != nil {
+		return template
+	}
+	return nil
 }
 
 // taskDestination interprets the cloud destination together with the start date.
