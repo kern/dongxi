@@ -189,7 +189,13 @@ func runList(cmd *cobra.Command, args []string) error {
 		s.sortSidebarList(filtered)
 	} else if showTrashed {
 		sort.SliceStable(filtered, func(i, j int) bool {
-			return toFloat(filtered[i].fields[dongxi.FieldModificationDate]) > toFloat(filtered[j].fields[dongxi.FieldModificationDate])
+			a, b := filtered[i], filtered[j]
+			modA := toFloat(a.fields[dongxi.FieldModificationDate])
+			modB := toFloat(b.fields[dongxi.FieldModificationDate])
+			if modA != modB {
+				return modA > modB
+			}
+			return a.uuid < b.uuid
 		})
 	} else {
 		sortByIndex(filtered)
@@ -361,10 +367,15 @@ func toStr(v any) string {
 	return s
 }
 
-// sortByIndex sorts replayed items by their ix field (ascending).
+// sortByIndex sorts by list index, with UUID as the tie-breaker.
 func sortByIndex(items []replayedItem) {
 	sort.SliceStable(items, func(i, j int) bool {
-		return toInt(items[i].fields[dongxi.FieldIndex]) < toInt(items[j].fields[dongxi.FieldIndex])
+		a, b := items[i], items[j]
+		indexA, indexB := toInt(a.fields[dongxi.FieldIndex]), toInt(b.fields[dongxi.FieldIndex])
+		if indexA != indexB {
+			return indexA < indexB
+		}
+		return a.uuid < b.uuid
 	})
 }
 

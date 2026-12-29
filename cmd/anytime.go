@@ -53,8 +53,11 @@ func (s *thingsState) anytimePreview(items []replayedItem) []replayedItem {
 		projects := areaProjects[area]
 		sortByIndex(projects)
 		for _, project := range projects {
-			result = append(result, project)
 			tasks := projectTasks[project.uuid]
+			if len(tasks) == 0 {
+				continue
+			}
+			result = append(result, project)
 			sortByIndex(tasks)
 			if len(tasks) > previewSize {
 				tasks = tasks[:previewSize]
