@@ -56,7 +56,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 
 	f := item.fields
 
-	if item.entity == string(dongxi.EntityTask) {
+	if item.isTaskEntity() {
 		switch dongxi.TaskType(toInt(f[dongxi.FieldType])) {
 		case dongxi.TaskTypeTask:
 			out.Type = "task"

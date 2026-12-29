@@ -107,7 +107,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	// Filter.
 	var filtered []replayedItem
 	for _, t := range s.items {
-		if t.entity != string(dongxi.EntityTask) {
+		if !t.isTaskEntity() {
 			continue
 		}
 		if toInt(t.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -263,6 +263,10 @@ type replayedItem struct {
 }
 
 // replayHistory replays all commits to get the current state of all items.
+func (item replayedItem) isTaskEntity() bool {
+	return item.entity == string(dongxi.EntityTask) || item.entity == string(dongxi.EntityTask7)
+}
+
 func replayHistory(commits []map[string]any) []replayedItem {
 	state := map[string]*replayedItem{}
 	var order []string

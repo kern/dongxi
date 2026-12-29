@@ -121,12 +121,18 @@ func TestRunListTodayFiltersAnytime(t *testing.T) {
 
 func TestRunListToday(t *testing.T) {
 	resetListFlags(t)
+	task7 := makeTask("task-3", "Task7 Today task", func(p map[string]any) {
+		p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
+		withToday(p)
+	})
+	task7["task-3"].(map[string]any)[dongxi.CommitKeyEntity] = string(dongxi.EntityTask7)
 	setupMockState(t, []map[string]any{
 		makeTask("task-1", "Inbox task"),
 		makeTask("task-2", "Today task", func(p map[string]any) {
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
 			withToday(p)
 		}),
+		task7,
 	})
 
 	flagListFilter = "today"
@@ -147,7 +153,11 @@ func TestRunListToday(t *testing.T) {
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
 	output := buf.String()
-	if !bytes.Contains([]byte(output), []byte("Today task")) {
+	if !bytes.Contains([]byte(output), []byte("Task7 Today task  [task-3]")) {
+		t.Error("expected Task7 task in today filter")
+	}
+
+	if !bytes.Contains([]byte(output), []byte("Today task  [task-2]")) {
 		t.Error("expected Today task in output")
 	}
 }

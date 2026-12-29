@@ -2,10 +2,10 @@ package dongxi
 
 // Account holds the Things Cloud account information.
 type Account struct {
-	HistoryKey       string `json:"history-key"`
-	Status           string `json:"status"`
-	Email            string `json:"email"`
-	MaildropEmail    string `json:"maildrop-email"`
+	HistoryKey         string `json:"history-key"`
+	Status             string `json:"status"`
+	Email              string `json:"email"`
+	MaildropEmail      string `json:"maildrop-email"`
 	SLAVersionAccepted string `json:"SLA-version-accepted"`
 }
 
@@ -48,6 +48,7 @@ type EntityType string
 
 const (
 	EntityTask          EntityType = "Task6"
+	EntityTask7         EntityType = "Task7"
 	EntityChecklistItem EntityType = "ChecklistItem3"
 	EntityArea          EntityType = "Area3"
 	EntityTag           EntityType = "Tag4"
@@ -88,7 +89,7 @@ const (
 
 // CommitItem represents a single item in a commit payload.
 type CommitItem struct {
-	T ItemType          `json:"t"`
-	E EntityType        `json:"e"`
-	P map[string]any    `json:"p"`
+	T ItemType       `json:"t"`
+	E EntityType     `json:"e"`
+	P map[string]any `json:"p"`
 }

@@ -124,7 +124,7 @@ func buildState(items []replayedItem) *thingsState {
 		switch {
 		case item.entity == string(dongxi.EntityArea):
 			s.areas[item.uuid] = item
-		case item.entity == string(dongxi.EntityTask) && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject):
+		case item.isTaskEntity() && toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject):
 			s.projects[item.uuid] = item
 		}
 	}
@@ -151,7 +151,7 @@ func (s *thingsState) projectTitle(uuid string) string {
 func (s *thingsState) projectProgress(projectUUID string) (int, int) {
 	total, completed := 0, 0
 	for _, item := range s.items {
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -175,7 +175,7 @@ func (s *thingsState) projectProgress(projectUUID string) (int, int) {
 func (s *thingsState) headingsForProject(projectUUID string) []replayedItem {
 	var result []replayedItem
 	for _, item := range s.items {
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			continue
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeHeading) {
