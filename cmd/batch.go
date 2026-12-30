@@ -131,17 +131,17 @@ func init() {
 
 type batchOp struct {
 	Op          string  `json:"op"`
-	UUID        string  `json:"uuid"`
-	Area        *string `json:"area,omitempty"`
-	Project     *string `json:"project,omitempty"`
-	Heading     *string `json:"heading,omitempty"`
-	Destination string  `json:"destination,omitempty"`
-	Tag         string  `json:"tag,omitempty"`
-	Title       *string `json:"title,omitempty"`
-	Note        *string `json:"note,omitempty"`
-	Scheduled   *string `json:"scheduled,omitempty"`
-	Deadline    *string `json:"deadline,omitempty"`
-	To          string  `json:"to,omitempty"` // for convert op
+	UUID        string  `json:"uuid" jsonschema:"item to change"`
+	Area        *string `json:"area,omitempty" jsonschema:"for move: area UUID"`
+	Project     *string `json:"project,omitempty" jsonschema:"for move: project UUID"`
+	Heading     *string `json:"heading,omitempty" jsonschema:"for move: heading UUID"`
+	Destination string  `json:"destination,omitempty" jsonschema:"for move: list to move it to"`
+	Tag         string  `json:"tag,omitempty" jsonschema:"for tag and untag: tag UUID"`
+	Title       *string `json:"title,omitempty" jsonschema:"for edit"`
+	Note        *string `json:"note,omitempty" jsonschema:"for edit: replaces the existing notes"`
+	Scheduled   *string `json:"scheduled,omitempty" jsonschema:"for edit: start date"`
+	Deadline    *string `json:"deadline,omitempty" jsonschema:"for edit: due date"`
+	To          string  `json:"to,omitempty" jsonschema:"for convert: target type"`
 }
 
 // batchAccum accumulates commit fields for a single UUID.
