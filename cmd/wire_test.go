@@ -242,3 +242,36 @@ func TestReorderPlacesExactly(t *testing.T) {
 	setupMockState(t, list)
 	checkError(t, runWithFlags(t, reorderCmd, []string{"a"}, map[string]string{"after": "a"}), "next to itself")
 }
+
+func TestOutputOrderIsStable(t *testing.T) {
+	commit := map[string]any{}
+	var ops []map[string]string
+	for _, uuid := range []string{"t5", "t1", "t4", "t2", "t3"} {
+		commit[uuid] = makeTask(uuid, uuid)[uuid]
+		ops = append(ops, map[string]string{"op": "complete", "uuid": uuid})
+	}
+	history := []map[string]any{commit, makeTag("a", "A"), makeTag("b", "B"), makeTag("c", "C"),
+		makeTask("tagged", "Tagged", with(dongxi.FieldTagIDs, []any{"b", "a"}))}
+	var got []string
+	for _, item := range stateOf(history...).items[:5] {
+		got = append(got, item.uuid)
+	}
+	if want := []string{"t1", "t2", "t3", "t4", "t5"}; !slices.Equal(got, want) {
+		t.Errorf("replayed %v, want %v", got, want)
+	}
+
+	setupMockState(t, history)
+	input, _ := json.Marshal(ops)
+	setStdin(t, string(input))
+	out := runRows[BatchOutput](t, batchCmd, nil, map[string]string{"dry-run": "true"})
+	for i, op := range out.Operations {
+		checkEqual(t, op.UUID, ops[i]["uuid"])
+	}
+
+	mock := setupMockState(t, history)
+	setStdin(t, `[{"op":"tag","uuid":"tagged","tag":"c"},{"op":"untag","uuid":"tagged","tag":"a"}]`)
+	runText(t, batchCmd, nil, nil)
+	if tags := mock.lastCommit["tagged"].P[dongxi.FieldTagIDs].([]string); !slices.Equal(tags, []string{"b", "c"}) {
+		t.Errorf("tags = %v", tags)
+	}
+}
