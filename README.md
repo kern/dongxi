@@ -309,6 +309,9 @@ received and a summary of the changes.
 The history key identifies your sync stream. If you reset it
 (`dongxi reset`), all Things clients will need to re-sync from scratch.
 
+See the [Things Cloud API reference](./docs/things-cloud-api.md) for the
+endpoints, every field, and example requests.
+
 ## UUIDs
 
 Things uses **Base58** (no `0`, `I`, `O`, `l`) for its identifiers. Do not pass
@@ -326,16 +329,16 @@ go test ./...
 # Run with race detector and coverage
 go test ./... -race -coverprofile=coverage.out -covermode=atomic
 
-# Enforce per-function coverage (required by CI)
+# Require every statement to be covered (required by CI)
 ./scripts/check-coverage.sh coverage.out
 
 # Lint
 golangci-lint run
 ```
 
-Test coverage is enforced per-function via `scripts/check-coverage.sh`, which
-requires 100% coverage on every function unless it is explicitly excluded with
-a justification comment.
+`scripts/check-coverage.sh` requires tests to run every statement, with no
+exclusions. Use the fake Things Cloud in `cmd/fake_cloud_test.go` to test code
+that talks to the network.
 
 ## License
 
