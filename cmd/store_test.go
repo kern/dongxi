@@ -17,6 +17,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/kern/dongxi/dongxi"
+	"github.com/spf13/cobra"
 )
 
 func testStore(t *testing.T) *store {
@@ -577,11 +578,15 @@ func TestStoreFileErrors(t *testing.T) {
 		checkError(t, err, "read index")
 		return st.index.markWritten(false)
 	})
+	check("invalid pattern", "missing closing", func(t *testing.T, st *store) error {
+		_, _, err := st.index.load(active(rowFilter{"'a' regexp '('", nil}))
+		return err
+	})
 	check("index without items", "update index", func(t *testing.T, st *store) error {
 		if _, err := st.index.db.Exec("drop table items"); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := st.index.load(scope{progress: true})
+		_, _, err := st.index.load(scope{groups: byParent, checklists: true})
 		checkError(t, err, "no such table")
 		return st.index.apply([]map[string]any{modify("a", nil)}, st.meta, false)
 	})
@@ -592,4 +597,137 @@ func TestReplayCreatesItemAgain(t *testing.T) {
 	if len(items) != 2 || items[0].uuid != "a" || toStr(items[0].fields[dongxi.FieldTitle]) != "A2" {
 		t.Errorf("items = %+v", items)
 	}
+}
+
+// TestScopesMatchFullLoad compares commands that load part of the index with the
+// same commands on a full load.
+func TestScopesMatchFullLoad(t *testing.T) {
+	orig := nowFunc
+	nowFunc = func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local) }
+	t.Cleanup(func() { nowFunc = orig })
+	status := func(n int) func(map[string]any) { return with(dongxi.FieldStatus, float64(n)) }
+	at := func(field, date string) func(map[string]any) { return with(field, utcDay(date)+3600) }
+	under := func(uuid string) func(map[string]any) { return with(dongxi.FieldHeadingIDs, []any{uuid}) }
+	note := func(text string) func(map[string]any) {
+		return with(dongxi.FieldNote, map[string]any{"_t": "tx", "t": 1.0, "v": text})
+	}
+	history := []map[string]any{
+		makeArea("area1", "Home"), makeArea("area2", "Work"),
+		makeTag("tag1", "Errand"), makeTag("tag2", "Shop"), makeTag("tag3", "Unused"),
+		{"tag2": map[string]any{"t": 1.0, "e": "Tag4", "p": map[string]any{"pn": []any{"tag1"}}}},
+		{"area2": map[string]any{"t": 1.0, "e": "Area3", "p": map[string]any{"tg": []any{"tag2"}}}},
+		makeProject("proj1", "Paint", inArea("area1"), tagged("tag1")),
+		makeProject("proj2", "Hire", inArea("area2"), status(3), at(dongxi.FieldStopDate, "2026-02-01")),
+		makeProject("proj3", "Trashed", inTrash),
+		makeTask("head1", "Walls", inProject("proj1"), with(dongxi.FieldType, 2.0)),
+		makeTask("head3", "Gone", inProject("proj3"), with(dongxi.FieldType, 2.0)),
+		makeTask("tpl", "Water", someday, repeats(dongxi.FreqUnitDaily, 3)),
+		makeTask("due", "Rent", someday, repeats(dongxi.FreqUnitDaily, 2), at(dongxi.FieldDeadline, "2026-03-01")),
+	}
+	n := 0
+	for _, state := range []int{0, 2, 3} {
+		for _, parent := range []func(map[string]any){inProject("proj1"), under("head1"), inProject("proj2"), under("head3"),
+			inProject("proj3"), inArea("area1"), inArea("area2"), tagged("tag2"), copyOf("tpl"), copyOf("due"), anytime, someday} {
+			for _, extra := range []func(map[string]any){note("Buy MILK"), inTrash, tagged("tag1"), at(dongxi.FieldDeadline, "2026-03-05"),
+				with(dongxi.FieldStartBucket, 1.0), at(dongxi.FieldScheduledDate, "2026-02-03")} {
+				n++
+				id := fmt.Sprintf("todo%03d", n)
+				history = append(history, makeTask(id, fmt.Sprintf("Task %d", n), status(state), parent, extra,
+					with(dongxi.FieldStopDate, utcDay("2025-06-01")+float64(n)*86400*3), at(dongxi.FieldCreationDate, "2026-01-01")))
+				if n%5 == 0 {
+					step := makeChecklistItem(id+"step", "Buy milk", id)
+					history = append(history, step)
+				}
+			}
+		}
+	}
+	cloud := startCloud(t, history...)
+	login(t)
+	runText(t, syncCmd, nil, nil)
+	cloud.fail = "/"
+	scoped := stateLoader
+
+	type run struct {
+		cmd   *cobra.Command
+		args  []string
+		flags map[string]string
+	}
+	var runs []run
+	add := func(cmd *cobra.Command, args []string, flags ...string) {
+		values := map[string]string{}
+		for _, flag := range flags {
+			name, value, _ := strings.Cut(flag, "=")
+			values[name] = value
+		}
+		runs = append(runs, run{cmd, args, values})
+	}
+	for _, filter := range []string{"today", "anytime", "someday", "repeating", "completed", "cancelled", "any-status", "trash", "all"} {
+		add(listCmd, nil, "filter="+filter)
+		for _, parent := range []string{"project=Paint", "project=proj2", "area=Work", "area=area1", "tag=errand", "tag=tag3"} {
+			add(listCmd, nil, "filter="+filter, parent)
+		}
+	}
+	add(listCmd, nil, "area=Home", "show-later=true")
+	for _, state := range []string{"open", "any", "completed", "cancelled"} {
+		for _, extra := range []string{"field=all", "include-trashed=true", "type=task", "type=checklist", "type=project", "project=Paint", "area=Work", "tag=Errand",
+			"has-checklist=true", "has-notes=true", "has-tags=true", "has-deadline=true", "evening=true", "no-area=true", "no-project=true", "no-tags=true",
+			"destination=inbox", "destination=today", "destination=evening", "destination=someday", "repeating=true", "overdue=true", "due-soon=true", "deadline-view=true",
+			"closed-after=2026-01-01", "closed-before=2026-01-01", "created-after=2026-01-01", "scheduled-before=2026-02-04", "deadline-after=2026-03-01"} {
+			add(queryCmd, nil, "status="+state, extra)
+			add(queryCmd, nil, "status="+state, extra, "include-trashed=true", "has-checklist=true")
+		}
+		for _, field := range []string{"title", "notes", "all"} {
+			add(queryCmd, []string{"(?i)milk|1$"}, "status="+state, "field="+field)
+		}
+	}
+	for _, flags := range [][]string{{"limit=0"}, {"limit=7"}, {"group-by=year"}, {"group-by=area"}, {"group-by=area", "closed-after=2026-01-01"},
+		{"limit=0", "closed-after=2025-08-01", "closed-before=2026-02-01"}} {
+		add(logbookCmd, nil, flags...)
+	}
+	for _, kind := range []string{"tasks", "projects", "areas", "tags", "checklist", "all"} {
+		for _, filter := range []string{"open", "completed", "trash", "all"} {
+			add(exportCmd, nil, "type="+kind, "filter="+filter)
+		}
+	}
+	for _, text := range []string{"MILK", "task 1", "none"} {
+		add(searchCmd, []string{text}, "all=true")
+	}
+	for _, id := range []string{"proj1", "todo005", "todo105", "todo1", "area1", "tag2", "missing"} {
+		add(showCmd, []string{id})
+	}
+	for _, cmd := range []*cobra.Command{summaryCmd, tagsCmd, upcomingCmd, projectsCmd, areasCmd} {
+		add(cmd, nil)
+	}
+	add(projectsCmd, nil, "filter=all")
+	add(tagsCmd, nil, "items=true")
+	add(areasCmd, nil, "projects=true")
+
+	setFlag(t, &flagJSON)
+	output := func(loader StateLoader, r run) string {
+		stateLoader = loader
+		defer func() { stateLoader = scoped }()
+		for name, value := range r.flags {
+			flag := r.cmd.Flags().Lookup(name)
+			orig, changed := flag.Value.String(), flag.Changed
+			if err := r.cmd.Flags().Set(name, value); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = flag.Value.Set(orig); flag.Changed = changed }()
+		}
+		var err error
+		out := captureStdout(t, func() { err = r.cmd.RunE(r.cmd, r.args) })
+		return fmt.Sprintf("%s%v", out, err)
+	}
+	for _, r := range runs {
+		got, want := output(scoped, r), output(fullLoader{}, r)
+		if got != want {
+			t.Errorf("%s %v %v differs from a full load:\n%.600s\nwant:\n%.600s", r.cmd.Name(), r.args, r.flags, got, want)
+		}
+	}
+}
+
+type fullLoader struct{}
+
+func (fullLoader) LoadState(scope) (*thingsState, CloudClient, string, error) {
+	return realStateLoader{}.LoadState(scope{})
 }

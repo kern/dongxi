@@ -33,6 +33,26 @@ func init() {
 	logbookCmd.Flags().StringVar(&flagLogbookBefore, "closed-before", "", "Closed before local date, exclusive (YYYY-MM-DD)")
 }
 
+// logbookScope counts to-dos in the index if only totals are shown. Otherwise it
+// loads no more to-dos than the logbook can show.
+func logbookScope(after, before time.Time) scope {
+	if flagLogbookGroup != "" {
+		return scope{partial: true, groups: byParentAndDate}
+	}
+	closed := closedTodos.and("trashed = 0 and status in (2, 3)").and(notOrphaned)
+	if !after.IsZero() {
+		closed = closed.and("stopped >= ?", after.Unix())
+	}
+	if !before.IsZero() {
+		closed = closed.and("stopped < ?", before.Unix())
+	}
+	if flagLogbookLimit > 0 {
+		closed.where = "uuid in (select uuid from items indexed by items_by_stop where " + closed.where + " order by stopped desc, uuid limit ?)"
+		closed.args = append(closed.args, flagLogbookLimit)
+	}
+	return active(closed)
+}
+
 func runLogbook(cmd *cobra.Command, args []string) error {
 	if flagLogbookGroup != "" && flagLogbookGroup != "year" && flagLogbookGroup != "area" {
 		return fmt.Errorf("invalid --group-by %q: expected year or area", flagLogbookGroup)
@@ -55,7 +75,7 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 		*bound.date = date
 	}
 
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(logbookScope(after, before))
 	if err != nil {
 		return err
 	}
@@ -68,19 +88,19 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 
 	var tasks []completedTask
 	counts := make(map[string]closureCount)
-	for _, item := range s.items {
+	s.eachItem(func(item *replayedItem, n int) {
 		if !item.isTaskEntity() {
-			continue
+			return
 		}
 		if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading) {
-			continue
+			return
 		}
 		status := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus]))
 		if status != dongxi.TaskStatusCompleted && status != dongxi.TaskStatusCancelled {
-			continue
+			return
 		}
-		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(&item) {
-			continue
+		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(item) {
+			return
 		}
 
 		title := toStr(item.fields[dongxi.FieldTitle])
@@ -91,13 +111,13 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 		date := time.Unix(int64(sp), 0).Local()
 		if !after.IsZero() && (sp <= 0 || date.Before(after)) ||
 			!before.IsZero() && (sp <= 0 || !date.Before(before)) {
-			continue
+			return
 		}
 		if flagLogbookGroup != "" {
 			if dongxi.TaskType(toInt(item.fields[dongxi.FieldType])) != dongxi.TaskTypeTask {
-				continue
+				return
 			}
-			group := s.itemAreaID(&item)
+			group := s.itemAreaID(item)
 			label := s.areaTitle(group)
 			if flagLogbookGroup == "year" {
 				group, label = "", "Unknown"
@@ -111,15 +131,15 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 			count := counts[group]
 			count.Group = label
 			if status == dongxi.TaskStatusCompleted {
-				count.Completed++
+				count.Completed += n
 			} else {
-				count.Cancelled++
+				count.Cancelled += n
 			}
 			counts[group] = count
-			continue
+			return
 		}
 		tasks = append(tasks, completedTask{title: title, uuid: item.uuid, completedAt: sp})
-	}
+	})
 
 	if flagLogbookGroup != "" {
 		keys := make([]string, 0, len(counts))

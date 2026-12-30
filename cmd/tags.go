@@ -51,7 +51,7 @@ var untagCmd = &cobra.Command{
 }
 
 func runTags(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(active(taggedTodos))
 	if err != nil {
 		return err
 	}

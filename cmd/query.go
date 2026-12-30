@@ -130,11 +130,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 
 	now := nowFunc()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	dateFilters := []struct {
-		field, name, before, after string
-		location                   *time.Location
-		lower, upper               *float64
-	}{
+	dateFilters := []dateFilter{
 		{dongxi.FieldScheduledDate, "scheduled", flagQueryScheduledBefore, flagQueryScheduledAfter, time.UTC, nil, nil},
 		{dongxi.FieldDeadline, "deadline", flagQueryDeadlineBefore, flagQueryDeadlineAfter, time.UTC, nil, nil},
 		{dongxi.FieldCreationDate, "created", flagQueryCreatedBefore, flagQueryCreatedAfter, time.UTC, nil, nil},
@@ -161,7 +157,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	s, _, _, err := loadScope(queryScope())
+	s, _, _, err := loadScope(queryScope(args, dateFilters))
 	if err != nil {
 		return err
 	}
@@ -482,23 +478,93 @@ func queryItemHasChecklist(s *thingsState, taskUUID string) bool {
 	return s.hasChecklist[taskUUID]
 }
 
-// queryScope loads less when the query can only match open items.
-func queryScope() scope {
-	checklists := flagQueryType == "all" || flagQueryType == "checklist"
-	// A checklist item takes these from its to-do, which might be closed.
-	inherits := flagQueryProject != "" || flagQueryArea != "" || flagQueryTag != ""
-	if flagQueryStatus != "open" || flagQueryIncludeTrashed || checklists && inherits {
-		return scope{}
-	}
-	kinds := []itemKind{kindActive}
-	if checklists || flagQueryHasChecklist {
-		kinds = append(kinds, kindOpenChecklist)
-	}
-	if flagQueryHasChecklist {
-		kinds = append(kinds, kindClosedChecklist)
-	}
+// dateFilter limits a date field. The lower bound is inclusive.
+type dateFilter struct {
+	field, name, before, after string
+	location                   *time.Location
+	lower, upper               *float64
+}
+
+// queryScope selects the closed or trashed to-dos and the checklist items that
+// the query can match.
+func queryScope(args []string, dates []dateFilter) scope {
+	want := active()
+	want.checklists = flagQueryHasChecklist
 	if flagQueryDeadlineView || flagQueryDueSoon {
-		kinds = append(kinds, kindClosedCopy)
+		want.groups = byParent // For the dates of repeats.
 	}
-	return scope{kinds: kinds}
+	todos := flagQueryType == "all" || flagQueryType == "task"
+	// A checklist item has no checklist of its own.
+	checklists := (flagQueryType == "all" || flagQueryType == "checklist") && !flagQueryHasChecklist
+	narrow := func(rows rowFilter) rowFilter {
+		if !flagQueryIncludeTrashed {
+			rows = rows.and("trashed = 0")
+		}
+		switch flagQueryStatus {
+		case "open":
+			rows = rows.and("status = 0")
+		case "completed":
+			rows = rows.and("status = 3")
+		case "cancelled":
+			rows = rows.and("status = 2")
+		}
+		if flagQueryOverdue || flagQueryDueSoon || flagQueryDeadlineView || flagQueryRepeating {
+			rows = rows.and("status = 0") // These only apply to open to-dos.
+		}
+		for _, date := range dates {
+			value := "fields ->> '$." + date.field + "'"
+			if date.field == dongxi.FieldStopDate {
+				value = "stopped" // This one has an index.
+			}
+			if date.lower != nil {
+				rows = rows.and(value+" >= ?", *date.lower)
+			}
+			if date.upper != nil {
+				rows = rows.and(value+" < ?", *date.upper)
+			}
+		}
+		if flagQueryHasNotes {
+			rows = rows.and("uuid in (select uuid from texts where notes <> '')")
+		}
+		if flagQueryEvening {
+			rows = rows.and("fields ->> ? = 1", "$."+dongxi.FieldStartBucket)
+		}
+		if len(args) > 0 {
+			switch flagQueryField {
+			case "title":
+				rows = rows.and("uuid in (select uuid from texts where title regexp ?)", args[0])
+			case "notes":
+				rows = rows.and("uuid in (select uuid from texts where notes regexp ?)", args[0])
+			default:
+				rows = rows.and("uuid in (select uuid from texts where title regexp ? or notes regexp ?)", args[0], args[0])
+			}
+		}
+		return rows
+	}
+	if todos && (flagQueryStatus != "open" || flagQueryIncludeTrashed) {
+		rows := narrow(closedTodos)
+		if flagQueryHasChecklist {
+			rows = rows.and(checklistOwner.where)
+		}
+		if flagQueryHasTags {
+			rows = rows.and(taggedTodos.where)
+		}
+		switch flagQueryDestination {
+		case "inbox":
+			rows = rows.and("coalesce(fields ->> ?, 0) = 0", "$."+dongxi.FieldDestination)
+		case "today", "evening":
+			rows = rows.and("fields ->> ? = 1", "$."+dongxi.FieldDestination)
+		case "someday":
+			rows = rows.and("fields ->> ? = 2", "$."+dongxi.FieldDestination)
+		}
+		want.rows = append(want.rows, rows.inParents(flagQueryProject, flagQueryArea, flagQueryTag))
+	}
+	if checklists {
+		want.rows = append(want.rows, narrow(checklistItems))
+		if flagQueryProject != "" || flagQueryArea != "" {
+			// A checklist item takes these from its to-do.
+			want.rows = append(want.rows, checklistOwner)
+		}
+	}
+	return want
 }

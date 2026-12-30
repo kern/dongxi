@@ -23,9 +23,9 @@ func init() {
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
-	want := scope{kinds: []itemKind{kindActive}}
+	want := active()
 	if flagSearchAll {
-		want = scope{}
+		want = active(containing(strings.Join(args, " ")))
 	}
 	s, _, _, err := loadScope(want)
 	if err != nil {

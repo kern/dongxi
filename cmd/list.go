@@ -413,17 +413,27 @@ func projectViewRows(tasks, headings []replayedItem, showLogged bool) []replayed
 }
 
 // resolveListFilter accepts a UUID, UUID prefix, or unique exact title.
-// listScope loads less when the list only has open items.
+// listScope selects the closed or trashed to-dos that the list can show.
 func listScope() scope {
-	switch strings.ToLower(flagListFilter) {
-	case "completed", "cancelled", "any-status", "trash":
-		return scope{}
+	filter := strings.ToLower(flagListFilter)
+	want := active()
+	if flagListLater || filter == "repeating" {
+		want.groups = byParent // For the dates of repeats.
 	}
-	kinds := []itemKind{kindActive}
-	if flagListLater || strings.EqualFold(flagListFilter, "repeating") {
-		kinds = append(kinds, kindClosedCopy) // For the dates of repeats.
+	rows := closedTodos.and("trashed = 0")
+	switch filter {
+	case "completed":
+		rows = rows.and("status = 3")
+	case "cancelled":
+		rows = rows.and("status = 2")
+	case "any-status":
+	case "trash":
+		rows = trashedTodos
+	default:
+		return want
 	}
-	return scope{kinds: kinds}
+	want.rows = append(want.rows, rows.inParents(flagListProject, flagListArea, flagListTag))
+	return want
 }
 
 func (s *thingsState) resolveListFilter(value, kind string) (*replayedItem, error) {

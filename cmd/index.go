@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kern/dongxi/dongxi"
@@ -20,7 +22,7 @@ const (
 
 	// indexVersion must change with the schema or the replay rules. An index
 	// with another version is rebuilt.
-	indexVersion = 1
+	indexVersion = 2
 )
 
 const indexSchema = `
@@ -39,14 +41,31 @@ create table items (
 	position integer not null, -- order of creation
 	entity   text not null,
 	kind     integer not null, -- itemKind
-	todo     integer not null, -- 1 for a to-do that is not in the Trash
+	type     integer not null, -- type of a task entity, otherwise -1
 	status   integer not null,
+	trashed  integer not null,
+	tagged   integer not null, -- 1 for a task entity with tags of its own
 	project  text not null,    -- direct project
 	heading  text not null,
+	area     text not null,    -- direct area
+	template text not null,    -- repeat template of a copy
+	task     text not null,    -- to-do of a checklist item
+	stopped  real not null,
 	fields   text not null     -- all fields as JSON
 ) without rowid;
-create index items_by_kind on items (kind);
-create index items_by_progress on items (todo, project, heading, status);
+create index items_by_kind on items (kind, status);
+create index items_by_group on items (status, trashed, project, heading, template, area, stopped, kind) where kind >= 3;
+create index items_by_stop on items (stopped desc, uuid) where kind >= 3;
+create index items_by_task on items (task, status) where task <> '';
+create index items_by_project on items (project) where project <> '';
+create index items_by_heading on items (heading) where heading <> '';
+create index items_with_tags on items (tagged) where tagged = 1;
+create table texts (
+	uuid   text primary key,
+	title  text not null,
+	notes  text not null,
+	folded text not null -- title and notes in lower case
+) without rowid;
 `
 
 // itemKind groups items so that a command can load only what it needs.
@@ -77,13 +96,6 @@ func kindOf(item *replayedItem) itemKind {
 	default:
 		return kindClosed
 	}
-}
-
-// scope says which part of the state a command needs.
-type scope struct {
-	kinds    []itemKind // Empty loads everything.
-	progress bool       // Also count the to-dos of each project.
-	write    bool       // Lock out other changes, and sync first.
 }
 
 // stateIndex is a SQLite database with the current state of every item.
@@ -191,13 +203,26 @@ func (tx *indexTx) item(uuid string) *replayedItem {
 }
 
 func (tx *indexTx) save(item *replayedItem) {
+	f := item.fields
+	kind := -1
+	if item.isTaskEntity() {
+		kind = toInt(f[dongxi.FieldType])
+	}
+	task := ""
+	if item.entity == string(dongxi.EntityChecklistItem) {
+		task = firstString(f[dongxi.FieldTaskIDs])
+	}
+	tagged := item.isTaskEntity() && len(toStringSlice(f[dongxi.FieldTagIDs])) > 0
 	// Fields come from JSON, so they can always be encoded.
-	fields, _ := json.Marshal(item.fields)
-	todo := item.hasType(dongxi.TaskTypeTask) && !toBool(item.fields[dongxi.FieldTrashed])
-	tx.exec("insert or replace into items values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		item.uuid, item.position, item.entity, kindOf(item), boolToInt(todo),
-		toInt(item.fields[dongxi.FieldStatus]), firstString(item.fields[dongxi.FieldProjectIDs]),
-		firstString(item.fields[dongxi.FieldHeadingIDs]), string(fields))
+	fields, _ := json.Marshal(f)
+	tx.exec("insert or replace into items values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		item.uuid, item.position, item.entity, kindOf(item), kind,
+		toInt(f[dongxi.FieldStatus]), boolToInt(toBool(f[dongxi.FieldTrashed])), boolToInt(tagged),
+		firstString(f[dongxi.FieldProjectIDs]), firstString(f[dongxi.FieldHeadingIDs]),
+		firstString(f[dongxi.FieldAreaIDs]), firstString(f[dongxi.FieldRepeatTemplateIDs]),
+		task, toFloat(f[dongxi.FieldStopDate]), string(fields))
+	title, notes := toStr(f[dongxi.FieldTitle]), dongxi.NoteText(f[dongxi.FieldNote])
+	tx.exec("insert or replace into texts values (?, ?, ?, ?)", item.uuid, title, notes, strings.ToLower(title+"\n"+notes))
 }
 
 // apply replays commits onto the index. Set rebuild to start with no items.
@@ -206,6 +231,7 @@ func (ix *stateIndex) apply(commits []map[string]any, meta indexMeta, rebuild bo
 		replay := newReplayer()
 		if rebuild {
 			tx.exec("delete from items")
+			tx.exec("delete from texts")
 		} else {
 			replay.find = tx.item
 			if tx.err == nil {
@@ -218,6 +244,7 @@ func (ix *stateIndex) apply(commits []map[string]any, meta indexMeta, rebuild bo
 		for uuid, item := range replay.items {
 			if item == nil {
 				tx.exec("delete from items where uuid = ?", uuid)
+				tx.exec("delete from texts where uuid = ?", uuid)
 			} else {
 				tx.save(item)
 			}
@@ -262,41 +289,73 @@ func (ix *stateIndex) load(want scope) (*thingsState, indexMeta, error) {
 
 	query := "select uuid, position, entity, fields from items"
 	var args []any
-	if len(want.kinds) > 0 {
-		for _, kind := range want.kinds {
-			args = append(args, kind)
+	if want.partial {
+		query += " where uuid in (select uuid from items where kind = 0"
+		for _, filter := range want.rows {
+			query += " union select uuid from items where " + filter.where
+			args = append(args, filter.args...)
 		}
-		query += " where kind in (?" + strings.Repeat(", ?", len(args)-1) + ")"
+		query += ")"
 	}
 	var items []replayedItem
+	var fields [][]byte
 	itemsErr := eachRow(tx, query, args, func(rows *sql.Rows) error {
 		var item replayedItem
-		var fields []byte
-		err := rows.Scan(&item.uuid, &item.position, &item.entity, &fields)
-		err = errors.Join(err, json.Unmarshal(fields, &item.fields))
-		items = append(items, item)
+		var data []byte
+		err := rows.Scan(&item.uuid, &item.position, &item.entity, &data)
+		items, fields = append(items, item), append(fields, data)
 		return err
 	})
+	decodeErr := decodeFields(items, fields)
 	sortByPosition(items)
 	s := buildState(items)
 
-	var progressErr error
-	if want.progress {
-		s.progress = make(map[string]projectCount)
-		progressErr = eachRow(tx, `select coalesce(nullif(todo.project, ''), heading.project, ''), count(*), sum(todo.status = ?)
-			from items todo left join items heading on heading.uuid = todo.heading
-			where todo.todo = 1 group by 1`, []any{int(dongxi.TaskStatusCompleted)}, func(rows *sql.Rows) error {
-			var project string
-			var count projectCount
-			err := rows.Scan(&project, &count.total, &count.completed)
-			s.progress[project] = count
+	var groupsErr, checklistsErr error
+	if want.groups != noGroups {
+		s.groups = []todoGroup{}
+		groupsErr = eachRow(tx, want.groups.query(), nil, func(rows *sql.Rows) error {
+			var status, trashed, period, count int
+			var project, heading, template, area string
+			var lastStop float64
+			err := rows.Scan(&status, &trashed, &project, &heading, &template, &area, &period, &count, &lastStop)
+			s.groups = append(s.groups, newTodoGroup(status, trashed, count, project, heading, template, area, lastStop))
 			return err
 		})
 	}
-	if err := errors.Join(metaErr, itemsErr, progressErr); err != nil {
+	if want.checklists {
+		s.hasChecklist = make(map[string]bool)
+		checklistsErr = eachRow(tx, "select distinct task from items where task <> ''", nil, func(rows *sql.Rows) error {
+			var task string
+			err := rows.Scan(&task)
+			s.hasChecklist[task] = true
+			return err
+		})
+	}
+	if err := errors.Join(metaErr, itemsErr, decodeErr, groupsErr, checklistsErr); err != nil {
 		return fail(err)
 	}
 	return s, meta, nil
+}
+
+// decodeFields decodes the fields of each item, on several CPUs if there are many.
+func decodeFields(items []replayedItem, fields [][]byte) error {
+	const chunk = 500
+	errs := make([]error, len(items)/chunk+1)
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for start := 0; start < len(items); start += chunk {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			for i := start; i < min(start+chunk, len(items)); i++ {
+				errs[start/chunk] = errors.Join(errs[start/chunk], json.Unmarshal(fields[i], &items[i].fields))
+			}
+			<-slots
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 func eachRow(tx *sql.Tx, query string, args []any, read func(*sql.Rows) error) error {

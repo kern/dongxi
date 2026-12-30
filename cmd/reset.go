@@ -32,7 +32,7 @@ func init() {
 }
 
 func runReset(cmd *cobra.Command, args []string) error {
-	_, client, historyKey, err := loadState()
+	_, client, historyKey, err := loadScope(active())
 	if err != nil {
 		return err
 	}

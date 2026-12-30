@@ -1,10 +1,10 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -133,15 +133,18 @@ func makeCreateCmd() *cobra.Command {
 // captureStdout runs fn and returns whatever was written to os.Stdout.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
+	// A pipe would block a command that prints a lot.
+	path := filepath.Join(t.TempDir(), "stdout")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = file
+	defer func() { os.Stdout = orig }()
 	fn()
-	w.Close()
-	os.Stdout = old
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	return buf.String()
+	file.Close()
+	return string(readFile(t, path))
 }
 
 // setupCapturingMock installs a mock that records every commit.
