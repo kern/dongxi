@@ -233,42 +233,42 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 		switch op.Op {
 		case "complete":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusCompleted)
 			a.payload[dongxi.FieldStopDate] = now
 			a.descriptions = append(a.descriptions, fmt.Sprintf("complete %q", title))
 
 		case "reopen":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusOpen)
 			a.payload[dongxi.FieldStopDate] = nil
 			a.descriptions = append(a.descriptions, fmt.Sprintf("reopen %q", title))
 
 		case "cancel":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusCancelled)
 			a.payload[dongxi.FieldStopDate] = now
 			a.descriptions = append(a.descriptions, fmt.Sprintf("cancel %q", title))
 
 		case "trash":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldTrashed] = true
 			a.descriptions = append(a.descriptions, fmt.Sprintf("trash %q", title))
 
 		case "untrash":
-			if item.entity != string(dongxi.EntityTask) && item.entity != string(dongxi.EntityArea) {
+			if !item.isTaskEntity() && item.entity != string(dongxi.EntityArea) {
 				return fmt.Errorf("operation %d: %s is not a task or area", i, op.UUID)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
@@ -276,10 +276,10 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			a.descriptions = append(a.descriptions, fmt.Sprintf("untrash %q", title))
 
 		case "move":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			changes := []string{}
 
 			if op.Area != nil {
@@ -367,7 +367,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			a.descriptions = append(a.descriptions, fmt.Sprintf("move %q: %s", title, strings.Join(changes, ", ")))
 
 		case "tag":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			if op.Tag == "" {
@@ -380,13 +380,13 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			if tag.entity != string(dongxi.EntityTag) {
 				return fmt.Errorf("operation %d: %s is not a tag", i, op.Tag)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.tagsToAdd = append(a.tagsToAdd, tag.uuid)
 			a.hasTags = true
 			a.descriptions = append(a.descriptions, fmt.Sprintf("tag %q + %s", title, toStr(tag.fields[dongxi.FieldTitle])))
 
 		case "untag":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			if op.Tag == "" {
@@ -396,16 +396,16 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				return fmt.Errorf("operation %d: resolve tag: %w", i, err)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.tagsToRemove = append(a.tagsToRemove, tag.uuid)
 			a.hasTags = true
 			a.descriptions = append(a.descriptions, fmt.Sprintf("untag %q - %s", title, toStr(tag.fields[dongxi.FieldTitle])))
 
 		case "edit":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			changes := []string{}
 
 			if op.Title != nil {
@@ -460,7 +460,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			a.descriptions = append(a.descriptions, fmt.Sprintf("edit %q: %s", title, strings.Join(changes, ", ")))
 
 		case "convert":
-			if item.entity != string(dongxi.EntityTask) {
+			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task or project", i, op.UUID)
 			}
 			if op.To == "" {
@@ -475,7 +475,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			default:
 				return fmt.Errorf("operation %d: unknown convert target %q", i, op.To)
 			}
-			a := getAccum(item.uuid, dongxi.EntityTask)
+			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldType] = int(targetType)
 			a.descriptions = append(a.descriptions, fmt.Sprintf("convert %q -> %s", title, op.To))
 

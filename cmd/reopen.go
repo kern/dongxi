@@ -34,12 +34,12 @@ func runReopen(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		if item.entity != string(dongxi.EntityTask) {
+		if !item.isTaskEntity() {
 			return fmt.Errorf("%s is a %s, not a task", query, item.entity)
 		}
 		commit[item.uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(item.entity),
 			P: map[string]any{
 				dongxi.FieldStatus:           int(dongxi.TaskStatusOpen),
 				dongxi.FieldStopDate:         nil,

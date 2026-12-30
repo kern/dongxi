@@ -37,7 +37,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if item.entity != string(dongxi.EntityTask) {
+	if !item.isTaskEntity() {
 		return fmt.Errorf("%s is a %s, not a task or project", args[0], item.entity)
 	}
 
@@ -65,7 +65,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		item.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(item.entity),
 			P: map[string]any{
 				dongxi.FieldType:             int(targetType),
 				dongxi.FieldModificationDate: now,

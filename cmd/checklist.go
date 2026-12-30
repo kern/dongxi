@@ -69,7 +69,7 @@ func runChecklistAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if task.entity != string(dongxi.EntityTask) {
+	if !task.isTaskEntity() {
 		return fmt.Errorf("%s is not a task", args[0])
 	}
 
@@ -103,7 +103,7 @@ func runChecklistAdd(cmd *cobra.Command, args []string) error {
 		},
 		task.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(task.entity),
 			P: map[string]any{
 				dongxi.FieldModificationDate: now,
 				dongxi.FieldChecklistCount:   idx + 1,
@@ -293,7 +293,7 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if task.entity != string(dongxi.EntityTask) {
+	if !task.isTaskEntity() {
 		return fmt.Errorf("%s is not a task", args[0])
 	}
 
@@ -392,7 +392,7 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 	remaining := len(checklistItems) - len(openItems)
 	commit[task.uuid] = dongxi.CommitItem{
 		T: dongxi.ItemTypeModify,
-		E: dongxi.EntityTask,
+		E: dongxi.EntityType(task.entity),
 		P: map[string]any{
 			dongxi.FieldModificationDate: now,
 			dongxi.FieldChecklistCount:   remaining,

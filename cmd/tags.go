@@ -235,7 +235,7 @@ func runTag(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if task.entity != string(dongxi.EntityTask) {
+	if !task.isTaskEntity() {
 		return fmt.Errorf("%s is not a task", args[0])
 	}
 
@@ -266,7 +266,7 @@ func runTag(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		task.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(task.entity),
 			P: map[string]any{
 				dongxi.FieldTagIDs:           newTags,
 				dongxi.FieldModificationDate: now,
@@ -303,7 +303,7 @@ func runUntag(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if task.entity != string(dongxi.EntityTask) {
+	if !task.isTaskEntity() {
 		return fmt.Errorf("%s is not a task", args[0])
 	}
 
@@ -335,7 +335,7 @@ func runUntag(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		task.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(task.entity),
 			P: map[string]any{
 				dongxi.FieldTagIDs:           newTags,
 				dongxi.FieldModificationDate: now,
