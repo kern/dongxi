@@ -38,6 +38,7 @@ type ItemOutput struct {
 	Notes              string   `json:"notes,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
 
+	RepeatPaused       bool           `json:"repeat_paused,omitempty"`
 	RepeatRule         map[string]any `json:"repeat_rule,omitempty"`
 	RepeatTemplateUUID string         `json:"repeat_template_uuid,omitempty"`
 	RepeatTemplate     string         `json:"repeat_template,omitempty"`
@@ -144,6 +145,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 			}
 		}
 		out.RepeatRule, _ = f[dongxi.FieldRepeatRule].(map[string]any)
+		out.RepeatPaused = out.RepeatRule != nil && toBool(f[dongxi.FieldRepeatPaused])
 		if template := s.repeatTemplate(item); template != nil {
 			out.RepeatTemplateUUID = template.uuid
 			out.RepeatTemplate = toStr(template.fields[dongxi.FieldTitle])

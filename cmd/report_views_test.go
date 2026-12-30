@@ -357,3 +357,26 @@ func TestReminderMetadata(t *testing.T) {
 	}
 	checkEqual(t, got, map[string]string{"alarm": "20:00", "midnight": "00:00", "invalid": ""})
 }
+
+func TestShowPausedRepeat(t *testing.T) {
+	setupMockState(t, []map[string]any{
+		makeTask("paused", "Paused template", repeats(dongxi.FreqUnitDaily, 1), with(dongxi.FieldRepeatPaused, true)),
+		makeTask("checklist", "Completed checklist", with(dongxi.FieldRepeatPaused, true)),
+	})
+	paused := runRows[ItemOutput](t, showCmd, []string{"paused"}, nil)
+	if !paused.RepeatPaused || paused.RepeatRule == nil {
+		t.Fatalf("show paused template = %+v", paused)
+	}
+	if out := runText(t, showCmd, []string{"paused"}, nil); !strings.Contains(out, "Paused") {
+		t.Fatalf("missing paused state in %q", out)
+	}
+	out := runText(t, exportCmd, nil, map[string]string{"format": "csv"})
+	if !strings.Contains(out, "reminder_time,repeat_paused") || !strings.Contains(out, ",true\n") {
+		t.Fatalf("missing paused state in CSV: %s", out)
+	}
+
+	row := runRows[ItemOutput](t, showCmd, []string{"checklist"}, nil)
+	if row.RepeatPaused {
+		t.Fatal("checklist completion is not a repeat pause")
+	}
+}

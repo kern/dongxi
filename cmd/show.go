@@ -121,6 +121,9 @@ func runShow(cmd *cobra.Command, args []string) error {
 		}
 
 		if rule, ok := f[dongxi.FieldRepeatRule].(map[string]any); ok {
+			if toBool(f[dongxi.FieldRepeatPaused]) {
+				fmt.Fprintln(w, "Repeating:\tPaused")
+			}
 			if encoded, err := json.Marshal(rule); err == nil {
 				fmt.Fprintf(w, "Repeat rule:\t%s\n", encoded)
 			}

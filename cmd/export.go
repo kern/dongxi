@@ -204,7 +204,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 		"area_uuid", "project_uuid", "heading_uuid", "heading", "task_uuid", "completed_at", "shortcut", "repeat_rule",
 		"closed_at", "cancelled_at", "in_trash", "effectively_trashed",
 		"parent_tag_uuid", "parent_tag", "repeat_template_uuid", "repeat_template",
-		"tasks_total", "tasks_completed", "reminder_time",
+		"tasks_total", "tasks_completed", "reminder_time", "repeat_paused",
 	}
 	rows := [][]string{header}
 
@@ -250,6 +250,10 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			tasksCompleted = strconv.Itoa(*item.TasksCompleted)
 		}
 
+		repeatPaused := ""
+		if item.RepeatPaused {
+			repeatPaused = "true"
+		}
 		row := []string{
 			item.UUID,
 			item.Entity,
@@ -286,6 +290,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			tasksTotal,
 			tasksCompleted,
 			item.ReminderTime,
+			repeatPaused,
 		}
 		rows = append(rows, row)
 	}
