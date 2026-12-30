@@ -171,42 +171,11 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	// Build create payload.
-	createPayload := map[string]any{
-		dongxi.FieldTitle:              "",
-		dongxi.FieldStatus:             int(dongxi.TaskStatusOpen),
-		dongxi.FieldDestination:        int(destination),
-		dongxi.FieldType:               int(taskType),
-		dongxi.FieldCreationDate:       now,
-		dongxi.FieldModificationDate:   md,
-		dongxi.FieldTrashed:            false,
-		dongxi.FieldIndex:              dongxi.DefaultIndex,
-		dongxi.FieldTodayIndex:         dongxi.DefaultTodayIndex,
-		dongxi.FieldStartBucket:        boolToInt(flagCreateEvening),
-		dongxi.FieldDueOrder:           0,
-		dongxi.FieldInstanceCount:      0,
-		dongxi.FieldRepeatPaused:       false,
-		dongxi.FieldLeavesTombstone:    false,
-		dongxi.FieldAreaIDs:            []string{},
-		dongxi.FieldProjectIDs:         []string{},
-		dongxi.FieldTagIDs:             []string{},
-		dongxi.FieldDelegateIDs:        []string{},
-		dongxi.FieldHeadingIDs:         []string{},
-		dongxi.FieldRepeatTemplateIDs:  []any{},
-		dongxi.FieldStopDate:           nil,
-		dongxi.FieldDeadline:           nil,
-		dongxi.FieldScheduledDate:      nil,
-		dongxi.FieldTodayIndexRef:      nil,
-		dongxi.FieldReminderTime:       nil,
-		dongxi.FieldNote:               dongxi.EmptyNote,
-		dongxi.FieldRepeatRule:         nil,
-		dongxi.FieldRepeater:           nil,
-		dongxi.FieldRepeatMethodDate:   nil,
-		dongxi.FieldDueDate:            nil,
-		dongxi.FieldLastAlarmInteract:  nil,
-		dongxi.FieldInstanceCreatedSrc: nil,
-		dongxi.FieldAutoCompRepeatDate: nil,
-		dongxi.FieldSyncMeta:           dongxi.SyncMeta,
-	}
+	createPayload := newTaskFields(now)
+	createPayload[dongxi.FieldDestination] = int(destination)
+	createPayload[dongxi.FieldType] = int(taskType)
+	createPayload[dongxi.FieldModificationDate] = md
+	createPayload[dongxi.FieldStartBucket] = boolToInt(flagCreateEvening)
 
 	if srTS != nil {
 		createPayload[dongxi.FieldScheduledDate] = *srTS
@@ -292,12 +261,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("commit modify: %w", err)
 	}
 
-	typeName := "task"
-	if taskType == dongxi.TaskTypeProject {
-		typeName = "project"
-	} else if taskType == dongxi.TaskTypeHeading {
-		typeName = "heading"
-	}
+	typeName := taskTypeName(taskType)
 
 	if flagJSON {
 		return printJSON(CreateOutput{

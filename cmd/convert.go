@@ -51,26 +51,16 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("unknown target type %q: must be task or project", flagConvertTo)
 	}
 
-	currentType := dongxi.TaskType(toInt(item.fields[dongxi.FieldType]))
-	if currentType == targetType {
-		return fmt.Errorf("item is already a %s", flagConvertTo)
-	}
-
 	histInfo, err := client.GetHistory(historyKey)
 	if err != nil {
 		return fmt.Errorf("fetch history info: %w", err)
 	}
 
 	now := float64(time.Now().UnixNano()) / 1e9
-	commit := map[string]dongxi.CommitItem{
-		item.uuid: {
-			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityType(item.entity),
-			P: map[string]any{
-				dongxi.FieldType:             int(targetType),
-				dongxi.FieldModificationDate: now,
-			},
-		},
+	commit := changeSet{}
+	newUUID, err := s.convertItem(commit, item, targetType, now)
+	if err != nil {
+		return err
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
@@ -78,20 +68,67 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("commit: %w", err)
 	}
 
-	title := toStr(item.fields[dongxi.FieldTitle])
 	if flagJSON {
 		return printJSON(EditOutput{
-			UUID:        item.uuid,
-			Title:       title,
+			UUID:        newUUID,
+			Title:       toStr(item.fields[dongxi.FieldTitle]),
 			Changes:     []string{fmt.Sprintf("type -> %s", flagConvertTo)},
 			ServerIndex: resp.ServerHeadIndex,
 		})
 	}
 
-	if title == "" {
-		title = "(untitled)"
-	}
-	fmt.Printf("  Converted %q to %s\n", title, flagConvertTo)
+	fmt.Printf("  Converted %q to %s  [%s]\n", item.title(), flagConvertTo, newUUID)
 	fmt.Printf("Server index: %d\n", resp.ServerHeadIndex)
 	return nil
+}
+
+// convertItem replaces an item with a new one of the other type and returns the
+// new ID. Things does this too: it never changes the type of an item. Checklist
+// items become the to-dos of a new project.
+func (s *thingsState) convertItem(changes changeSet, item *replayedItem, target dongxi.TaskType, now float64) (string, error) {
+	switch {
+	case item.hasType(target):
+		return "", fmt.Errorf("%q is already a %s", item.title(), taskTypeName(target))
+	case item.hasType(dongxi.TaskTypeHeading):
+		return "", fmt.Errorf("%q is a heading; convert it in Things", item.title())
+	case item.isRepeatTemplate() || firstString(item.fields[dongxi.FieldRepeatTemplateIDs]) != "":
+		return "", fmt.Errorf("%q repeats, so it can't be converted", item.title())
+	case item.hasType(dongxi.TaskTypeProject) && len(s.contents(changes, item.uuid)) > 0:
+		return "", fmt.Errorf("project %q is not empty; move or trash what is in it first", item.title())
+	}
+
+	fields := copiedFields(item, now)
+	fields[dongxi.FieldType] = int(target)
+	for _, field := range []string{dongxi.FieldStatus, dongxi.FieldStopDate, dongxi.FieldTrashed} {
+		if v, ok := item.fields[field]; ok {
+			fields[field] = v
+		}
+	}
+	if target == dongxi.TaskTypeProject {
+		// A project can only be in an area, and never in the Inbox.
+		fields[dongxi.FieldProjectIDs] = []string{}
+		fields[dongxi.FieldHeadingIDs] = []string{}
+		if area := s.itemAreaID(item); area != "" {
+			fields[dongxi.FieldAreaIDs] = []string{area}
+		}
+		if toInt(fields[dongxi.FieldDestination]) == int(dongxi.TaskDestinationInbox) {
+			fields[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
+		}
+	}
+	uuid := changes.create(item.entity, fields)
+	changes.remove(item)
+
+	for _, entry := range s.checklistForTask(item.uuid) {
+		todo := newTaskFields(now)
+		todo[dongxi.FieldTitle] = toStr(entry.fields[dongxi.FieldTitle])
+		todo[dongxi.FieldStatus] = toInt(entry.fields[dongxi.FieldStatus])
+		todo[dongxi.FieldStopDate] = entry.fields[dongxi.FieldStopDate]
+		todo[dongxi.FieldIndex] = toInt(entry.fields[dongxi.FieldIndex])
+		todo[dongxi.FieldTodayIndex] = 0
+		todo[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
+		todo[dongxi.FieldProjectIDs] = []string{uuid}
+		changes.create(item.entity, todo)
+		changes.remove(&entry)
+	}
+	return uuid, nil
 }

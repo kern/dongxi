@@ -205,6 +205,8 @@ type mcpMoveItemInput struct {
 type mcpSetStatusInput struct {
 	UUIDs  []string `json:"uuids" jsonschema:"task or project UUIDs"`
 	Status string   `json:"status"`
+
+	OpenTodos string `json:"open_todos,omitempty" jsonschema:"required to complete or cancel a project that has open to-dos: what to do with them"`
 }
 
 type mcpBatchInput struct {
@@ -214,12 +216,11 @@ type mcpBatchInput struct {
 
 type mcpRepeatInput struct {
 	UUID     string `json:"uuid" jsonschema:"task UUID"`
-	Every    string `json:"every,omitempty" jsonschema:"number and unit, such as 1 daily, 2 weekly, or 1 monthly"`
+	Every    string `json:"every" jsonschema:"number and unit, such as 1 daily, 2 weekly, 1 monthly, or 1 yearly"`
 	Type     string `json:"type,omitempty" jsonschema:"repeat on a fixed schedule or after completion (default fixed)"`
 	Days     string `json:"days,omitempty" jsonschema:"comma-separated weekdays for weekly repeats, such as mon,wed,fri"`
 	EndDate  string `json:"end_date,omitempty" jsonschema:"last date to repeat"`
 	EndCount int    `json:"end_count,omitempty" jsonschema:"maximum number of repetitions"`
-	Clear    bool   `json:"clear,omitempty" jsonschema:"remove the repeating schedule"`
 }
 
 type mcpReorderInput struct {
@@ -278,7 +279,7 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 			return cliCall{args: a}, nil
 		})
 
-	addCLITool(s, r, toolAdd, "duplicate_item", "Duplicate a task.", nil,
+	addCLITool(s, r, toolAdd, "duplicate_item", "Duplicate a to-do, or a project or heading with its open to-dos.", nil,
 		func(in mcpUUIDInput) (cliCall, error) { return cliArgs{"duplicate"}.with(in.UUID), nil })
 
 	addCLITool(s, r, toolAdd, "add_checklist_item", "Add a checklist item to a task.", nil,
@@ -311,10 +312,13 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 		})
 
 	addCLITool(s, r, toolChange, "set_status", "Complete, cancel, or reopen tasks or projects.",
-		enums{"status": {"completed", "cancelled", "open"}},
+		enums{"status": {"completed", "cancelled", "open"}, "open_todos": {"complete", "cancel"}},
 		func(in mcpSetStatusInput) (cliCall, error) {
-			command := map[string]string{"completed": "complete", "cancelled": "cancel", "open": "reopen"}[in.Status]
-			return cliArgs{command}.with(in.UUIDs...), nil
+			a := cliArgs{map[string]string{"completed": "complete", "cancelled": "cancel", "open": "reopen"}[in.Status]}
+			if in.Status != "open" {
+				a.str("open-todos", in.OpenTodos)
+			}
+			return a.with(in.UUIDs...), nil
 		})
 
 	addCLITool(s, r, toolChange, "trash_items", "Move tasks or projects to the trash. restore_items undoes this.", nil,
@@ -328,10 +332,11 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 			"operations.op":          {"complete", "reopen", "cancel", "trash", "untrash", "move", "tag", "untag", "edit", "convert"},
 			"operations.destination": {"inbox", "today", "anytime", "someday"},
 			"operations.to":          {"task", "project"},
+			"operations.open_todos":  {"complete", "cancel"},
 		},
 		func(in mcpBatchInput) (cliCall, error) { return batchCall(in.Operations, in.DryRun) })
 
-	addCLITool(s, r, toolChange, "set_repeat", "Set or clear a task's repeating schedule. Requires every or clear.", enums{"type": {"fixed", "completion"}},
+	addCLITool(s, r, toolChange, "set_repeat", "Make a to-do repeat. It becomes the first copy, and the Things apps create later ones. Changing or stopping a repeat needs the Things app.", enums{"type": {"fixed", "completion"}},
 		func(in mcpRepeatInput) (cliCall, error) {
 			a := cliArgs{"repeat"}
 			a.str("every", in.Every)
@@ -341,7 +346,6 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 			if in.EndCount != 0 {
 				a.str("end-count", strconv.Itoa(in.EndCount))
 			}
-			a.flag("clear", in.Clear)
 			return a.with(in.UUID), nil
 		})
 

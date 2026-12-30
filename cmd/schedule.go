@@ -1,10 +1,6 @@
 package cmd
 
-import (
-	"time"
-
-	"github.com/kern/dongxi/dongxi"
-)
+import "github.com/kern/dongxi/dongxi"
 
 // setStartDate schedules an item. As in Things, a future date puts it in
 // Upcoming, and today or an earlier date puts it in Today.
@@ -15,9 +11,7 @@ func setStartDate(payload map[string]any, date int64) {
 }
 
 func startDestination(date int64) dongxi.TaskDestination {
-	now := nowFunc()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Unix()
-	if date > today {
+	if date > utcToday().Unix() {
 		return dongxi.TaskDestinationSomeday
 	}
 	return dongxi.TaskDestinationAnytime

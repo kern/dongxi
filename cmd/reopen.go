@@ -27,7 +27,8 @@ func runReopen(cmd *cobra.Command, args []string) error {
 	}
 
 	now := float64(time.Now().UnixNano()) / 1e9
-	commit := map[string]dongxi.CommitItem{}
+	commit := changeSet{}
+	var requests []statusRequest
 
 	for _, query := range args {
 		item, err := s.resolveUUID(query)
@@ -37,15 +38,10 @@ func runReopen(cmd *cobra.Command, args []string) error {
 		if !item.isTaskEntity() {
 			return fmt.Errorf("%s is a %s, not a task", query, item.entity)
 		}
-		commit[item.uuid] = dongxi.CommitItem{
-			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityType(item.entity),
-			P: map[string]any{
-				dongxi.FieldStatus:           int(dongxi.TaskStatusOpen),
-				dongxi.FieldStopDate:         nil,
-				dongxi.FieldModificationDate: now,
-			},
-		}
+		requests = append(requests, statusRequest{item: item, status: dongxi.TaskStatusOpen})
+	}
+	if err := s.setStatuses(commit, requests, now); err != nil {
+		return err
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)

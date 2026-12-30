@@ -73,6 +73,12 @@ func runReorder(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%s is a %s, not a task", args[0], item.entity)
 	}
 
+	if flagReorderToday {
+		if err := item.checkSchedulable(); err != nil {
+			return err
+		}
+	}
+
 	histInfo, err := client.GetHistory(historyKey)
 	if err != nil {
 		return fmt.Errorf("fetch history info: %w", err)

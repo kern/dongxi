@@ -114,6 +114,9 @@ func runMove(cmd *cobra.Command, args []string) error {
 	}
 
 	if flagMoveDestination != "" {
+		if err := item.checkSchedulable(); err != nil {
+			return err
+		}
 		switch strings.ToLower(flagMoveDestination) {
 		case "inbox":
 			payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationInbox)

@@ -345,7 +345,11 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(filtered) == 0 {
-		fmt.Println("  (no tasks)")
+		if filter == "inbox" {
+			fmt.Println("  (the Inbox is empty; use --filter for another list, such as today, anytime, or all)")
+		} else {
+			fmt.Println("  (no tasks)")
+		}
 	} else {
 		fmt.Printf("\n%d task(s)\n", taskCount)
 	}

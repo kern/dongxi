@@ -509,8 +509,8 @@ func TestRunListEmpty(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("(no tasks)")) {
-		t.Error("expected '(no tasks)' message")
+	if !bytes.Contains(buf.Bytes(), []byte("Inbox is empty")) {
+		t.Error("expected a message that the Inbox is empty")
 	}
 }
 

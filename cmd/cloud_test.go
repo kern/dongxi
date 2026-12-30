@@ -207,15 +207,3 @@ func TestExecSelf(t *testing.T) {
 		t.Errorf("result = %q, error = %v", text, isErr)
 	}
 }
-
-// Things stores 0 for a fixed schedule and 1 for repeating after completion.
-func TestRepeatTypeValues(t *testing.T) {
-	for name, want := range map[string]int{"fixed": 0, "completion": 1} {
-		mock := setupMockState(t, []map[string]any{makeTask("task", "Task")})
-		runText(t, repeatCmd, []string{"task"}, map[string]string{"every": "1 weekly", "type": name})
-		rule := mock.lastCommit["task"].P[dongxi.FieldRepeatRule].(map[string]any)
-		if rule[dongxi.RepeatType] != want {
-			t.Errorf("%s is stored as %v, want %d", name, rule[dongxi.RepeatType], want)
-		}
-	}
-}

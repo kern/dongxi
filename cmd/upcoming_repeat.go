@@ -23,25 +23,14 @@ func projectedRepeatDate(rule map[string]any, history repeatHistory, tomorrow ti
 
 	unit := toInt(rule[dongxi.RepeatFreqUnit])
 	anchor := toFloat(rule[dongxi.RepeatAnchor])
-	if anchor <= 0 {
-		return time.Time{}
-	}
 
 	var occurrence time.Time
 	if toInt(rule[dongxi.RepeatType]) == dongxi.RepeatAfterCompletion && history.lastStop > 0 {
 		stopped := time.Unix(int64(history.lastStop), 0).In(nowFunc().Location())
-		occurrence = time.Date(stopped.Year(), stopped.Month(), stopped.Day(), 0, 0, 0, 0, time.UTC)
-		switch unit {
-		case dongxi.FreqUnitDaily:
-			occurrence = occurrence.AddDate(0, 0, amount)
-		case dongxi.FreqUnitWeekly:
-			occurrence = occurrence.AddDate(0, 0, 7*amount)
-		case dongxi.FreqUnitMonthly:
-			month := time.Date(occurrence.Year(), occurrence.Month()+time.Month(amount), 1, 0, 0, 0, 0, time.UTC)
-			occurrence = repeatMonthDay(month, occurrence.Day())
-		default:
-			return time.Time{}
-		}
+		day := time.Date(stopped.Year(), stopped.Month(), stopped.Day(), 0, 0, 0, 0, time.UTC)
+		occurrence = addRepeatInterval(day, unit, amount)
+	} else if anchor <= 0 {
+		return time.Time{}
 	} else {
 		occurrence = nextCalendarRepeat(rule, time.Unix(int64(anchor), 0).UTC(), tomorrow, unit, amount)
 	}
@@ -49,6 +38,27 @@ func projectedRepeatDate(rule map[string]any, history repeatHistory, tomorrow ti
 		return time.Time{}
 	}
 	return occurrence
+}
+
+// addRepeatInterval returns the next date of an item that repeats after
+// completion, or the zero time if the rule is not understood.
+func addRepeatInterval(day time.Time, unit, amount int) time.Time {
+	if amount < 1 {
+		return time.Time{}
+	}
+	switch unit {
+	case dongxi.FreqUnitDaily:
+		return day.AddDate(0, 0, amount)
+	case dongxi.FreqUnitWeekly:
+		return day.AddDate(0, 0, 7*amount)
+	case dongxi.FreqUnitYearly:
+		amount *= 12
+	case dongxi.FreqUnitMonthly:
+	default:
+		return time.Time{}
+	}
+	month := time.Date(day.Year(), day.Month()+time.Month(amount), 1, 0, 0, 0, 0, time.UTC)
+	return repeatMonthDay(month, day.Day())
 }
 
 func nextCalendarRepeat(rule map[string]any, anchor, tomorrow time.Time, unit, amount int) time.Time {
@@ -79,16 +89,23 @@ func nextCalendarRepeat(rule map[string]any, anchor, tomorrow time.Time, unit, a
 				period := 7 * amount
 				candidate = candidate.AddDate(0, 0, ((days+period-1)/period)*period)
 			}
-		case dongxi.FreqUnitMonthly:
-			months := (first.Year()-anchor.Year())*12 + int(first.Month()-anchor.Month())
-			month := time.Date(anchor.Year(), anchor.Month()+time.Month(months/amount*amount), 1, 0, 0, 0, 0, time.UTC)
+		case dongxi.FreqUnitMonthly, dongxi.FreqUnitYearly:
+			start, period := anchor.Month(), amount
+			if unit == dongxi.FreqUnitYearly {
+				start, period = time.Month(toInt(offset[dongxi.OffsetMonth])+1), 12*amount
+			}
+			months := (first.Year()-anchor.Year())*12 + int(first.Month()-start)
+			if months < 0 {
+				months = 0
+			}
+			month := time.Date(anchor.Year(), start+time.Month(months/period*period), 1, 0, 0, 0, 0, time.UTC)
 			day := toInt(offset[dongxi.OffsetDay])
 			if day >= 0 {
 				day++ // Things counts days of the month from zero.
 			}
 			candidate = repeatMonthDay(month, day)
 			if candidate.Before(first) {
-				candidate = repeatMonthDay(month.AddDate(0, amount, 0), day)
+				candidate = repeatMonthDay(month.AddDate(0, period, 0), day)
 			}
 		default:
 			continue

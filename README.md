@@ -225,15 +225,15 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 | `edit` | Edit task/project properties |
 | `edit-area` | Rename an area |
 | `edit-tag` | Rename or reassign a tag shortcut |
-| `delete-tag` | Delete a tag |
+| `delete-tag` | Delete a tag and its nested tags, and take them off items |
 | `complete` / `reopen` / `cancel` | Change task status |
 | `trash` / `untrash` | Move to/from trash |
 | `empty-trash` | Permanently delete trashed items |
 | `move` | Move to area, project, or destination |
 | `reorder` | Reorder within a list |
-| `repeat` | Set or clear repeating schedule |
-| `duplicate` | Duplicate a task |
-| `convert` | Convert between task and project |
+| `repeat` | Make a to-do repeat |
+| `duplicate` | Duplicate a to-do, project, or heading |
+| `convert` | Replace a task with a project, or an empty project with a task |
 | `tag` / `untag` | Add/remove tags |
 | `checklist` | Manage checklist items on a task |
 | `areas` / `projects` / `tags` | List entities |
@@ -243,6 +243,14 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 | `mcp` | Run an MCP server over stdio |
 | `sync` | Sync with Things Cloud and report changes |
 | `reset` | Reset the Things Cloud history key |
+
+### Repeats and projects
+
+- `repeat <uuid> --every "2 weekly" --days mon,fri` works like Repeat in Things: a hidden template holds the rule and the to-do becomes its first copy. The Things apps create the later copies. To change, pause, or stop a repeat, use Things.
+- `complete` and `cancel` refuse a project with open to-dos unless you add `--open-todos complete` or `--open-todos cancel`.
+- `duplicate` copies a project or heading with its open to-dos.
+- `convert` creates a new item with a new UUID. A checklist becomes the project’s to-dos.
+- `delete-tag` asks for `--yes` if other tags or items are affected.
 
 ### Read-only filters and reports
 

@@ -15,6 +15,10 @@ var cancelCmd = &cobra.Command{
 	RunE:  runCancel,
 }
 
+func init() {
+	cancelCmd.Flags().StringVar(&flagOpenTodos, "open-todos", "", openTodosHelp)
+}
+
 func runCancel(cmd *cobra.Command, args []string) error {
 	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
@@ -27,7 +31,8 @@ func runCancel(cmd *cobra.Command, args []string) error {
 	}
 
 	now := float64(time.Now().UnixNano()) / 1e9
-	commit := map[string]dongxi.CommitItem{}
+	commit := changeSet{}
+	var requests []statusRequest
 
 	for _, query := range args {
 		item, err := s.resolveUUID(query)
@@ -37,15 +42,10 @@ func runCancel(cmd *cobra.Command, args []string) error {
 		if !item.isTaskEntity() {
 			return fmt.Errorf("%s is a %s, not a task", query, item.entity)
 		}
-		commit[item.uuid] = dongxi.CommitItem{
-			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityType(item.entity),
-			P: map[string]any{
-				dongxi.FieldStatus:           int(dongxi.TaskStatusCancelled),
-				dongxi.FieldStopDate:         now,
-				dongxi.FieldModificationDate: now,
-			},
-		}
+		requests = append(requests, statusRequest{item: item, status: dongxi.TaskStatusCancelled, openTodos: flagOpenTodos})
+	}
+	if err := s.setStatuses(commit, requests, now); err != nil {
+		return err
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
