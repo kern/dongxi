@@ -287,7 +287,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		}
 
 		// Headings.
-		headings := s.headingsForProject(item.uuid)
+		headings := projectViewRows(nil, s.headingsForProject(item.uuid), false)
 		for _, h := range headings {
 			sp.Headings = append(sp.Headings, toStr(h.fields[dongxi.FieldTitle]))
 		}
