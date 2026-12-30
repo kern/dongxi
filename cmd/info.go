@@ -22,7 +22,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	if flagSkipSync {
 		return printCachedInfo()
 	}
-	_, client, historyKey, err := loadState()
+	_, client, historyKey, err := loadScope(active())
 	if err != nil {
 		return err
 	}

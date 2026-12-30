@@ -17,7 +17,7 @@ var upcomingCmd = &cobra.Command{
 }
 
 func runUpcoming(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadScope(scope{kinds: []itemKind{kindActive, kindClosedCopy}})
+	s, _, _, err := loadScope(scope{partial: true, groups: byParent})
 	if err != nil {
 		return err
 	}
@@ -99,15 +99,14 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 	var tasks []scheduledTask
 	// Generated occurrences link back to the template by UUID.
 	repeats := make(map[string]repeatHistory)
-	for i := range s.items {
-		item := &s.items[i]
+	s.eachItem(func(item *replayedItem, count int) {
 		f := item.fields
 		template := firstString(f[dongxi.FieldRepeatTemplateIDs])
 		if template == "" || !item.isTaskEntity() {
-			continue
+			return
 		}
 		history := repeats[template]
-		history.count++
+		history.count += count
 		if !toBool(f[dongxi.FieldTrashed]) && !s.isOrphanedByTrashedParent(item) {
 			if dongxi.TaskStatus(toInt(f[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
 				history.openDate = math.Max(history.openDate, toFloat(f[dongxi.FieldScheduledDate]))
@@ -116,7 +115,7 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 			}
 		}
 		repeats[template] = history
-	}
+	})
 	for i := range s.items {
 		item := &s.items[i]
 		if !item.isTaskEntity() {

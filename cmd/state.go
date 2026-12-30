@@ -153,6 +153,8 @@ type thingsState struct {
 	areas    map[string]*replayedItem // uuid -> Area3
 	projects map[string]*replayedItem // uuid -> Task6 with tp=1
 
+	groups []todoGroup // Closed and trashed to-dos, if they are counted instead of loaded.
+
 	// Set on first use, or when only part of the state is loaded.
 	progress     map[string]projectCount // project uuid -> to-dos outside the Trash
 	hasChecklist map[string]bool         // uuids of to-dos with a checklist
@@ -231,19 +233,18 @@ func (s *thingsState) projectTitle(uuid string) string {
 func (s *thingsState) projectProgress(projectUUID string) (int, int) {
 	if s.progress == nil {
 		s.progress = make(map[string]projectCount)
-		for i := range s.items {
-			item := &s.items[i]
+		s.eachItem(func(item *replayedItem, n int) {
 			if !item.hasType(dongxi.TaskTypeTask) || toBool(item.fields[dongxi.FieldTrashed]) {
-				continue
+				return
 			}
 			project := s.parentProjectID(item)
 			count := s.progress[project]
-			count.total++
+			count.total += n
 			if toInt(item.fields[dongxi.FieldStatus]) == int(dongxi.TaskStatusCompleted) {
-				count.completed++
+				count.completed += n
 			}
 			s.progress[project] = count
-		}
+		})
 	}
 	count := s.progress[projectUUID]
 	return count.total, count.completed

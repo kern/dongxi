@@ -48,6 +48,33 @@ func init() {
 	exportCmd.Flags().StringVarP(&flagExportOutput, "output", "o", "", "Output file (default: stdout)")
 }
 
+// exportScope selects the closed or trashed to-dos and the checklist items that
+// the export can include.
+func exportScope(exportType, filter string) scope {
+	want := scope{partial: true, groups: byParent}
+	if exportType == "all" && filter == "all" {
+		return scope{}
+	}
+	for _, kind := range []struct {
+		name string
+		rows rowFilter
+	}{{"tasks", closedTodos}, {"checklist", checklistItems}} {
+		if exportType != kind.name && exportType != "all" {
+			continue
+		}
+		switch filter {
+		case "open":
+			kind.rows = kind.rows.and("trashed = 0 and status = 0")
+		case "completed":
+			kind.rows = kind.rows.and("trashed = 0 and status = 3")
+		case "trash":
+			kind.rows = kind.rows.and("trashed = 1")
+		}
+		want.rows = append(want.rows, kind.rows)
+	}
+	return want
+}
+
 func runExport(cmd *cobra.Command, args []string) error {
 	// Validate format.
 	format := strings.ToLower(flagExportFormat)
@@ -71,7 +98,7 @@ func runExport(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("unknown filter %q: must be open, completed, trash, or all", flagExportFilter)
 	}
 
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(exportScope(exportType, filter))
 	if err != nil {
 		return err
 	}

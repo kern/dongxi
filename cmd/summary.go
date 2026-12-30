@@ -98,7 +98,7 @@ type summaryOutput struct {
 }
 
 func runSummary(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(scope{partial: true, groups: byParent})
 	if err != nil {
 		return err
 	}
@@ -117,19 +117,18 @@ func runSummary(cmd *cobra.Command, args []string) error {
 	areaOpenTasks := map[string]int{}
 	projectOpenTasks := map[string]int{}
 
-	for i := range s.items {
-		item := &s.items[i]
+	s.eachItem(func(item *replayedItem, count int) {
 		if !item.isTaskEntity() {
-			continue
+			return
 		}
 		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
-			continue
+			return
 		}
 		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(item) {
-			continue
+			return
 		}
 
-		overview.TotalTasks++
+		overview.TotalTasks += count
 		status := dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus]))
 		dest := dongxi.TaskDestination(toInt(item.fields[dongxi.FieldDestination]))
 
@@ -139,9 +138,9 @@ func runSummary(cmd *cobra.Command, args []string) error {
 			areaOpenTasks[s.itemAreaID(item)]++
 			projectOpenTasks[s.parentProjectID(item)]++
 		case dongxi.TaskStatusCompleted:
-			overview.CompletedTasks++
+			overview.CompletedTasks += count
 		case dongxi.TaskStatusCancelled:
-			overview.CancelledTasks++
+			overview.CancelledTasks += count
 		}
 
 		if status == dongxi.TaskStatusOpen {
@@ -175,7 +174,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 				inboxItems = append(inboxItems, inboxItem)
 			case dongxi.TaskDestinationAnytime:
 				if !isToday(item.fields, now) {
-					continue
+					return
 				}
 				overview.TodayCount++
 				evening := toInt(item.fields[dongxi.FieldStartBucket]) == 1
@@ -208,7 +207,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 				overview.SomedayCount++
 			}
 		}
-	}
+	})
 
 	// Count areas.
 	var areaOrder []string

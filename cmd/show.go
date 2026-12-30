@@ -20,7 +20,9 @@ var showCmd = &cobra.Command{
 }
 
 func runShow(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	want := active(withUUID(args[0]))
+	want.groups = byParent
+	s, _, _, err := loadScope(want)
 	if err != nil {
 		return err
 	}

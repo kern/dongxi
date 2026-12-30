@@ -300,7 +300,7 @@ result:
 - `history.jsonl` is the raw history, with one commit per line exactly as Things
   Cloud sent it. A sync adds lines to the end and never rewrites the file.
 - `index.db` is a SQLite database with the current state of every item, built from
-  the history. Most commands only read the open items from it. You can delete it at
+  the history. Commands only read the items they need from it. You can delete it at
   any time, and the next command rebuilds it.
 
 A `history.json` file from an older version is imported once and left in place.

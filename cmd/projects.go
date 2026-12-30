@@ -35,7 +35,7 @@ func init() {
 }
 
 func runProjects(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadScope(scope{kinds: []itemKind{kindActive}, progress: true})
+	s, _, _, err := loadScope(scope{partial: true, groups: byParent})
 	if err != nil {
 		return err
 	}
