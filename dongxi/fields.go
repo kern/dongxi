@@ -91,7 +91,7 @@ const (
 //
 //	{
 //	  "rrv": 4,            // repeat rule version
-//	  "tp":  1,            // 0=after completion, 1=fixed schedule
+//	  "tp":  0,            // 0=fixed schedule, 1=after completion
 //	  "fu":  256,          // frequency unit: 8=monthly, 16=daily, 256=weekly
 //	  "fa":  2,            // frequency amount (every N units)
 //	  "of":  [{"wd": 1}], // offset: wd=weekday (0=Sun..6=Sat), dy=day of month
@@ -103,7 +103,7 @@ const (
 //	}
 const (
 	RepeatVersion      = "rrv" // int: always 4
-	RepeatType         = "tp"  // int: 0=after completion, 1=fixed schedule
+	RepeatType         = "tp"  // int: 0=fixed schedule, 1=after completion
 	RepeatFreqUnit     = "fu"  // int: 8=monthly, 16=daily, 256=weekly
 	RepeatFreqAmount   = "fa"  // int: every N units
 	RepeatOffset       = "of"  // []map: offset array (dy=day of month, wd=weekday)
@@ -129,8 +129,8 @@ const (
 
 // Repeat type values for RepeatType.
 const (
-	RepeatAfterCompletion = 0
-	RepeatFixedSchedule   = 1
+	RepeatFixedSchedule   = 0
+	RepeatAfterCompletion = 1
 )
 
 // Repeat end date sentinel.
