@@ -67,11 +67,6 @@ func LoadConfig() (*Config, error) {
 
 // SaveConfig writes the config to ~/.config/dongxi/config.json.
 func SaveConfig(cfg *Config) error {
-	return saveJSON("config.json", "config", "  ", cfg)
-}
-
-// saveJSON writes v to a private file in the config directory.
-func saveJSON(filename, label, indent string, v any) error {
 	dir, err := ConfigDir()
 	if err != nil {
 		return err
@@ -81,12 +76,11 @@ func saveJSON(filename, label, indent string, v any) error {
 	}
 	var data bytes.Buffer
 	enc := json.NewEncoder(&data)
-	enc.SetIndent("", indent)
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("marshal %s: %w", label, err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, filename), data.Bytes(), 0600); err != nil {
-		return fmt.Errorf("write %s: %w", label, err)
+	enc.SetIndent("", "  ")
+	// A Config can always be encoded.
+	_ = enc.Encode(cfg)
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), data.Bytes(), 0600); err != nil {
+		return fmt.Errorf("write config: %w", err)
 	}
 	return nil
 }

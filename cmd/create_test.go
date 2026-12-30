@@ -85,9 +85,6 @@ func (m *commitCapturingMock) GetAccount(email string) (*dongxi.Account, error) 
 	return m.inner.GetAccount(email)
 }
 
-func (m *commitCapturingMock) GetHistoryItems(historyKey string) ([]map[string]any, error) {
-	return m.inner.GetHistoryItems(historyKey)
-}
 func (m *commitCapturingMock) Email() string { return m.inner.Email() }
 
 // mockStateLoaderWithClient uses a specific CloudClient implementation.
@@ -96,7 +93,7 @@ type mockStateLoaderWithClient struct {
 	historyKey string
 }
 
-func (m *mockStateLoaderWithClient) LoadState() (*thingsState, CloudClient, string, error) {
+func (m *mockStateLoaderWithClient) LoadState(want scope) (*thingsState, CloudClient, string, error) {
 	s := buildState(nil)
 	return s, m.client, m.historyKey, nil
 }

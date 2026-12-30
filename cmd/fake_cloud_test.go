@@ -64,11 +64,12 @@ func (r redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 // fakeCloud is an in-memory Things Cloud account.
 type fakeCloud struct {
-	mu    sync.Mutex
-	key   string
-	items []map[string]any
-	fail  string // Requests whose path contains this get a server error.
-	calls int
+	mu     sync.Mutex
+	key    string
+	items  []map[string]any
+	fail   string // Requests whose path contains this get a server error.
+	calls  int
+	before func(path string) // Runs before each request is handled.
 }
 
 func (f *fakeCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +78,9 @@ func (f *fakeCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls++
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	path := r.URL.Path
+	if f.before != nil {
+		f.before(path)
+	}
 	switch {
 	case f.fail != "" && strings.Contains(path, f.fail):
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
@@ -87,7 +91,7 @@ func (f *fakeCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(dongxi.Account{HistoryKey: f.key, Email: "test@example.com"})
 	case strings.HasSuffix(path, "/items"):
 		start, _ := strconv.Atoi(r.URL.Query().Get("start-index"))
-		reply(dongxi.HistoryItems{Items: f.items[min(start, len(f.items)):]})
+		reply(map[string]any{"items": f.items[min(start, len(f.items)):]})
 	case strings.HasSuffix(path, "/commit"):
 		if r.URL.Query().Get("ancestor-index") != strconv.Itoa(len(f.items)) {
 			http.Error(w, "stale ancestor index", http.StatusConflict)

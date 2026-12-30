@@ -5,7 +5,6 @@ import (
 	"os"
 	"sort"
 	"text/tabwriter"
-	"time"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -47,55 +46,34 @@ func (realSyncer) Sync() (*syncResult, error) {
 		return nil, err
 	}
 
-	client := dongxi.NewClient(cfg.Email, cfg.Password)
-	acct, err := client.GetAccount(cfg.Email)
+	st, err := openStore()
 	if err != nil {
-		return nil, fmt.Errorf("fetch account: %w", err)
-	}
-
-	cache, err := dongxi.LoadCache()
-	if err != nil {
-		return nil, fmt.Errorf("load cache: %w", err)
-	}
-
-	if cache.HistoryKey != acct.HistoryKey {
-		cache = &dongxi.Cache{}
-	}
-
-	cachedBefore := cache.ItemCount
-
-	newItems, err := client.GetHistoryItemsFrom(acct.HistoryKey, cache.ItemCount)
-	if err != nil {
-		return nil, fmt.Errorf("fetch history: %w", err)
-	}
-
-	cache.HistoryKey = acct.HistoryKey
-	cache.LastSyncUnix = time.Now().Unix()
-	if len(newItems) > 0 {
-		cache.Items = append(cache.Items, newItems...)
-		cache.ItemCount = len(cache.Items)
-	}
-	if err := dongxi.SaveCache(cache); err != nil {
 		return nil, err
 	}
-
-	return &syncResult{
-		cachedBefore: cachedBefore,
-		newItems:     newItems,
-		totalItems:   cache.ItemCount,
-	}, nil
+	defer st.close()
+	return st.sync(dongxi.NewClient(cfg.Email, cfg.Password), true)
 }
 
 var syncer Syncer = realSyncer{}
 
+// cachedMeta describes the saved history without a request.
+func cachedMeta() (indexMeta, error) {
+	st, err := openStore()
+	if err != nil {
+		return indexMeta{}, err
+	}
+	defer st.close()
+	return st.meta, nil
+}
+
 func runSync(cmd *cobra.Command, args []string) error {
 	var result *syncResult
 	if flagSkipSync {
-		cache, err := dongxi.LoadCache()
+		meta, err := cachedMeta()
 		if err != nil {
 			return err
 		}
-		result = &syncResult{cachedBefore: cache.ItemCount, totalItems: cache.ItemCount}
+		result = &syncResult{cachedBefore: meta.commits, totalItems: meta.commits}
 	} else {
 		var err error
 		result, err = syncer.Sync()

@@ -32,7 +32,7 @@ func init() {
 }
 
 func runAreas(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(scope{kinds: []itemKind{kindActive}, progress: flagAreasProjects})
 	if err != nil {
 		return err
 	}

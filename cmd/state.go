@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/kern/dongxi/dongxi"
 )
 
@@ -17,117 +19,129 @@ type CloudClient interface {
 	Commit(historyKey string, ancestorIndex int, items map[string]dongxi.CommitItem) (*dongxi.CommitResponse, error)
 	ResetHistory(email string) (*dongxi.ResetResponse, error)
 	GetAccount(email string) (*dongxi.Account, error)
-	GetHistoryItems(historyKey string) ([]map[string]any, error)
 	Email() string
 }
 
-// StateLoader loads the full Things Cloud state. Tests can replace this
+// StateLoader loads the Things Cloud state. Tests can replace this
 // with a mock implementation.
 type StateLoader interface {
-	LoadState() (*thingsState, CloudClient, string, error)
+	LoadState(want scope) (*thingsState, CloudClient, string, error)
 }
 
 // realStateLoader is the production implementation that talks to the Things Cloud API.
 type realStateLoader struct{}
 
-func (realStateLoader) LoadState() (*thingsState, CloudClient, string, error) {
+func (realStateLoader) LoadState(want scope) (*thingsState, CloudClient, string, error) {
 	cfg, err := dongxi.LoadConfig()
 	if err != nil {
 		return nil, nil, "", err
 	}
-
-	client := dongxi.NewClient(cfg.Email, cfg.Password)
-
-	// Load local cache.
-	cache, err := dongxi.LoadCache()
-	if err != nil {
-		return nil, nil, "", fmt.Errorf("load cache: %w", err)
-	}
-
-	// Decide whether to sync: skip-sync, throttle, or force.
-	shouldSync := !flagSkipSync
-	if shouldSync && !flagSync && cache.ItemCount > 0 {
-		elapsed := time.Since(time.Unix(cache.LastSyncUnix, 0))
-		if elapsed < time.Duration(cfg.SyncInterval())*time.Second {
-			shouldSync = false
+	if want.write {
+		if err := lockWrites(); err != nil {
+			return nil, nil, "", err
 		}
 	}
-
-	if !shouldSync {
-		if cache.ItemCount == 0 {
+	st, err := openStore()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	defer st.close()
+	client := dongxi.NewClient(cfg.Email, cfg.Password)
+	stale := time.Since(time.Unix(st.meta.lastSync, 0)) >= time.Duration(cfg.SyncInterval())*time.Second
+	switch {
+	case flagSkipSync:
+		if st.meta.commits == 0 {
 			return nil, nil, "", fmt.Errorf("no cached data — run 'dongxi sync' first")
 		}
-		items := replayHistory(cache.Items)
-		s := buildState(items)
-		return s, cachingClient{client, cache}, cache.HistoryKey, nil
+	case flagSync || want.write || stale || st.meta.commits == 0:
+		if _, err := st.sync(client, flagSync || want.write); err != nil {
+			return nil, nil, "", err
+		}
 	}
 
-	acct, err := client.GetAccount(cfg.Email)
+	s, meta, err := st.index.load(want)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("fetch account: %w", err)
+		return nil, nil, "", err
 	}
-
-	// Invalidate cache if history key changed (e.g. after reset).
-	if cache.HistoryKey != acct.HistoryKey {
-		cache = &dongxi.Cache{}
+	cloud := &storeClient{Client: client}
+	if want.write && !flagSkipSync {
+		cloud.base = &meta.commits
 	}
-
-	// Fetch only new items from where the cache left off.
-	newItems, err := client.GetHistoryItemsFrom(acct.HistoryKey, cache.ItemCount)
-	if err != nil {
-		return nil, nil, "", fmt.Errorf("fetch history: %w", err)
-	}
-
-	// Merge and persist.
-	cache.HistoryKey = acct.HistoryKey
-	cache.LastSyncUnix = time.Now().Unix()
-	if len(newItems) > 0 {
-		cache.Items = append(cache.Items, newItems...)
-		cache.ItemCount = len(cache.Items)
-	}
-	_ = dongxi.SaveCache(cache)
-
-	items := replayHistory(cache.Items)
-	s := buildState(items)
-	return s, cachingClient{client, cache}, acct.HistoryKey, nil
+	return s, cloud, meta.key, nil
 }
 
 // stateLoader is the active StateLoader. Tests replace this.
 var stateLoader StateLoader = realStateLoader{}
 
-// loadState is the convenience function used by all commands.
+// loadState loads everything.
 func loadState() (*thingsState, CloudClient, string, error) {
-	return stateLoader.LoadState()
+	return loadScope(scope{})
+}
+
+// loadScope loads only the items that a command needs.
+func loadScope(want scope) (*thingsState, CloudClient, string, error) {
+	return stateLoader.LoadState(want)
 }
 
 // loadStateForWrite syncs first unless --skip-sync is set, so a change is never
 // based on data that another device has since replaced.
 func loadStateForWrite() (*thingsState, CloudClient, string, error) {
-	orig := flagSync
-	defer func() { flagSync = orig }()
-	flagSync = true
-	return loadState()
+	return loadScope(scope{write: true})
 }
 
-// cachingClient makes the next command sync after a write.
-type cachingClient struct {
+// writeLock is held from before a change is prepared until this process exits,
+// so changes from this computer are made one after another.
+var writeLock *flock.Flock
+
+func lockWrites() error {
+	dir, err := dongxi.ConfigDir()
+	if err != nil {
+		return err
+	}
+	if writeLock != nil {
+		_ = writeLock.Unlock()
+	}
+	writeLock, err = acquireLock(filepath.Join(dir, "write.lock"))
+	return err
+}
+
+// storeClient keeps the store in step with changes sent to Things Cloud.
+type storeClient struct {
 	*dongxi.Client
-	cache *dongxi.Cache
+	// base is the commit that the loaded state includes. A change is based on
+	// this one, not on the newest, so Things Cloud can refuse it if another
+	// device changed something in between. It applies to the first change only.
+	base *int
 }
 
-func (c cachingClient) expireCache() {
-	c.cache.LastSyncUnix = 0
-	_ = dongxi.SaveCache(c.cache)
+func (c *storeClient) GetHistory(historyKey string) (*dongxi.HistoryInfo, error) {
+	if c.base != nil {
+		return &dongxi.HistoryInfo{LatestServerIndex: *c.base}, nil
+	}
+	return c.Client.GetHistory(historyKey)
 }
 
-func (c cachingClient) Commit(historyKey string, ancestorIndex int, items map[string]dongxi.CommitItem) (*dongxi.CommitResponse, error) {
-	defer c.expireCache()
+func (c *storeClient) Commit(historyKey string, ancestorIndex int, items map[string]dongxi.CommitItem) (*dongxi.CommitResponse, error) {
+	defer c.expire(false)
 	return c.Client.Commit(historyKey, ancestorIndex, items)
 }
 
-func (c cachingClient) ResetHistory(email string) (*dongxi.ResetResponse, error) {
-	defer c.expireCache()
+func (c *storeClient) ResetHistory(email string) (*dongxi.ResetResponse, error) {
+	defer c.expire(true)
 	return c.Client.ResetHistory(email)
+}
+
+// expire makes the next command sync.
+func (c *storeClient) expire(newKey bool) {
+	c.base = nil
+	st, err := openStore()
+	if err == nil {
+		err = st.expire(newKey)
+		st.close()
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: the next command might not show this change. Use --sync: %v\n", err)
+	}
 }
 
 // thingsState holds the fully replayed state from Things Cloud history.
@@ -138,7 +152,13 @@ type thingsState struct {
 	// Convenience lookups.
 	areas    map[string]*replayedItem // uuid -> Area3
 	projects map[string]*replayedItem // uuid -> Task6 with tp=1
+
+	// Set on first use, or when only part of the state is loaded.
+	progress     map[string]projectCount // project uuid -> to-dos outside the Trash
+	hasChecklist map[string]bool         // uuids of to-dos with a checklist
 }
+
+type projectCount struct{ total, completed int }
 
 // buildState creates a thingsState from replayed items.
 func buildState(items []replayedItem) *thingsState {
@@ -209,26 +229,24 @@ func (s *thingsState) projectTitle(uuid string) string {
 
 // projectProgress returns (total, completed) task counts for a project.
 func (s *thingsState) projectProgress(projectUUID string) (int, int) {
-	total, completed := 0, 0
-	for _, item := range s.items {
-		if !item.isTaskEntity() {
-			continue
-		}
-		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
-			continue
-		}
-		if s.parentProjectID(&item) != projectUUID {
-			continue
-		}
-		if toBool(item.fields[dongxi.FieldTrashed]) {
-			continue
-		}
-		total++
-		if toInt(item.fields[dongxi.FieldStatus]) == int(dongxi.TaskStatusCompleted) {
-			completed++
+	if s.progress == nil {
+		s.progress = make(map[string]projectCount)
+		for i := range s.items {
+			item := &s.items[i]
+			if !item.hasType(dongxi.TaskTypeTask) || toBool(item.fields[dongxi.FieldTrashed]) {
+				continue
+			}
+			project := s.parentProjectID(item)
+			count := s.progress[project]
+			count.total++
+			if toInt(item.fields[dongxi.FieldStatus]) == int(dongxi.TaskStatusCompleted) {
+				count.completed++
+			}
+			s.progress[project] = count
 		}
 	}
-	return total, completed
+	count := s.progress[projectUUID]
+	return count.total, count.completed
 }
 
 // headingsForProject returns all headings within a project, in order.

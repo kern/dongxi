@@ -66,7 +66,7 @@ type cliCall struct {
 }
 
 // mcpRunner runs dongxi commands for tool calls. Commands run one at a time
-// because they share the cache file and commit against the latest server index.
+// because each change must build on the one before it.
 type mcpRunner struct {
 	exec      func(ctx context.Context, call cliCall) ([]byte, error)
 	skipSync  bool
@@ -95,7 +95,7 @@ func (r *mcpRunner) run(ctx context.Context, call cliCall, write bool) (string, 
 	call.args = append(global, call.args...)
 
 	// Finish a started command even if the client cancels: killing it could
-	// truncate the cache or leave the outcome of a commit unknown.
+	// leave the outcome of a commit unknown.
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mcpCommandTimeout)
 	defer cancel()
 	out, err := r.exec(runCtx, call)

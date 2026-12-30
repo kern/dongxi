@@ -293,25 +293,35 @@ and contains:
 ## How sync works
 
 When you run `dongxi login`, your credentials and a **history key** are saved
-locally. On every command that reads data, `dongxi` fetches the commit history
-from Things Cloud, replays it into an in-memory state, and caches the raw
-history log to disk at `~/.config/dongxi/history.json`. On subsequent runs,
-only new commits are fetched from the cloud — the cached history is reused,
-making repeated commands much faster.
+locally. `dongxi` downloads the commit history from Things Cloud once. After
+that, a sync only fetches new commits. Two files in `~/.config/dongxi` hold the
+result:
+
+- `history.jsonl` is the raw history, with one commit per line exactly as Things
+  Cloud sent it. A sync adds lines to the end and never rewrites the file.
+- `index.db` is a SQLite database with the current state of every item, built from
+  the history. Most commands only read the open items from it. You can delete it at
+  any time, and the next command rebuilds it.
+
+A `history.json` file from an older version is imported once and left in place.
+
+You can run any number of `dongxi` commands at the same time. Changes are made one
+after another, and reads don't wait. If something else changes your Things data
+while a command prepares a change, the command stops with an error instead of
+overwriting it.
 
 Write commands (create, edit, complete, etc.) append a new commit to the cloud
 history, which all your Things apps will pick up on their next sync.
 
-The cache is automatically invalidated when the history key changes (e.g. after
-`dongxi reset`). You can safely delete `history.json` at any time — it will be
-rebuilt on the next command.
+When the history key changes (e.g. after `dongxi reset`), `dongxi` starts a new
+history file and keeps the old one as `history-until-<time>.jsonl`.
 
 By default, `dongxi` syncs at most once per minute. Rapid successive commands
 reuse the cached state without hitting the network. Commands that change data
 always sync first, and the next command after a change syncs too. You can
 override this:
 
-- `--sync` forces a fresh sync regardless of the throttle
+- `--sync` forces a fresh sync regardless of the throttle, and checks the history key
 - `--skip-sync` uses cached data only (fully offline)
 - Set `"sync_interval_seconds"` in `config.json` to change the default interval
   (e.g. `0` to sync on every command, `300` for five minutes)

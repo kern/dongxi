@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -257,6 +258,13 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	resp, err = client.Commit(historyKey, ancestorIndex, modifyCommit)
+	if errors.Is(err, dongxi.ErrConflict) {
+		// Another device made a change after step 1. Step 2 only fills in the
+		// new item, so it is safe to send again.
+		if histInfo, err = client.GetHistory(historyKey); err == nil {
+			resp, err = client.Commit(historyKey, histInfo.LatestServerIndex, modifyCommit)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("commit modify: %w", err)
 	}

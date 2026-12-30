@@ -50,10 +50,6 @@ func (m *mockClient) GetAccount(email string) (*dongxi.Account, error) {
 	return &dongxi.Account{HistoryKey: "test-key", Status: "SYCDAccountStatusActive", Email: "test@test.com"}, nil
 }
 
-func (m *mockClient) GetHistoryItems(historyKey string) ([]map[string]any, error) {
-	return nil, nil
-}
-
 func (m *mockClient) Email() string {
 	return "test@test.com"
 }
@@ -63,7 +59,7 @@ type mockErrorStateLoader struct {
 	err error
 }
 
-func (m *mockErrorStateLoader) LoadState() (*thingsState, CloudClient, string, error) {
+func (m *mockErrorStateLoader) LoadState(want scope) (*thingsState, CloudClient, string, error) {
 	return nil, nil, "", m.err
 }
 
@@ -82,7 +78,7 @@ type mockStateLoader struct {
 	historyKey string
 }
 
-func (m *mockStateLoader) LoadState() (*thingsState, CloudClient, string, error) {
+func (m *mockStateLoader) LoadState(want scope) (*thingsState, CloudClient, string, error) {
 	return m.state, m.client, m.historyKey, nil
 }
 

@@ -1,5 +1,7 @@
 package dongxi
 
+import "encoding/json"
+
 // Account holds the Things Cloud account information.
 type Account struct {
 	HistoryKey         string `json:"history-key"`
@@ -19,9 +21,9 @@ type HistoryInfo struct {
 
 // HistoryItems holds the response from the items endpoint.
 type HistoryItems struct {
-	CurrentItemIndex int              `json:"current-item-index"`
-	Schema           int              `json:"schema"`
-	Items            []map[string]any `json:"items"`
+	CurrentItemIndex int               `json:"current-item-index"`
+	Schema           int               `json:"schema"`
+	Items            []json.RawMessage `json:"items"`
 }
 
 // CommitResponse holds the response from the commit endpoint.

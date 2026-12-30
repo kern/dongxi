@@ -241,21 +241,25 @@ func TestCachedInfoAndSync(t *testing.T) {
 	emptyInfo := runRows[map[string]any](t, infoCmd, nil, nil)
 	checkEqual(t, emptyInfo, map[string]any{"email": "me@example.com", "history_key": "", "cached_items": 0.0, "cached_only": true})
 
-	// A directory in place of the cache file cannot be read.
-	cachePath := filepath.Join(home, ".config", "dongxi", "history.json")
-	if err := os.Mkdir(cachePath, 0o700); err != nil {
+	// A directory in place of the history file cannot be read.
+	path := filepath.Join(home, ".config", "dongxi", historyFile)
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, cmd := range []*cobra.Command{infoCmd, syncCmd} {
-		if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "read cache") {
-			t.Errorf("%s with an unreadable cache: %v", cmd.Name(), err)
+		if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "read history") {
+			t.Errorf("%s with an unreadable history: %v", cmd.Name(), err)
 		}
 	}
-	if err := os.Remove(cachePath); err != nil {
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := dongxi.SaveCache(&dongxi.Cache{HistoryKey: "key", ItemCount: 3, LastSyncUnix: int64(utcDay("2026-03-10"))}); err != nil {
+	st := testStore(t)
+	if _, err := st.save(fetched{key: "key", commits: rawCommits(t, makeTask("a", ""), makeTask("b", ""), makeTask("c", ""))}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.index.db.Exec("update meta set last_sync = ?", int64(utcDay("2026-03-10"))); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"me@example.com", "key", "2026-03-10T00:00:00Z", "Using cached data."} {
