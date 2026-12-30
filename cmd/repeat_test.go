@@ -1,9 +1,9 @@
 package cmd
 
 import (
-	"bytes"
-	"fmt"
-	"os"
+	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,497 +11,223 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestParseRepeatFrequencyDaily(t *testing.T) {
-	rr, err := parseRepeatFrequency("1 daily")
+// asSynced returns a value as another device would read it.
+func asSynced(t *testing.T, v any) map[string]any {
+	t.Helper()
+	encoded, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if toInt(rr[dongxi.RepeatFreqUnit]) != dongxi.FreqUnitDaily {
-		t.Errorf("fu = %v, want %d (daily)", rr[dongxi.RepeatFreqUnit], dongxi.FreqUnitDaily)
-	}
-	if toInt(rr[dongxi.RepeatFreqAmount]) != 1 {
-		t.Errorf("fa = %v, want 1", rr[dongxi.RepeatFreqAmount])
-	}
-	if toInt(rr[dongxi.RepeatVersion]) != 4 {
-		t.Errorf("rrv = %v, want 4", rr[dongxi.RepeatVersion])
-	}
-	if toInt(rr[dongxi.RepeatType]) != dongxi.RepeatFixedSchedule {
-		t.Errorf("tp = %v, want %d (fixed)", rr[dongxi.RepeatType], dongxi.RepeatFixedSchedule)
-	}
-}
-
-func TestParseRepeatFrequencyWeekly(t *testing.T) {
-	rr, err := parseRepeatFrequency("2 weekly")
-	if err != nil {
+	var out map[string]any
+	if err := json.Unmarshal(encoded, &out); err != nil {
 		t.Fatal(err)
 	}
-	if toInt(rr[dongxi.RepeatFreqUnit]) != dongxi.FreqUnitWeekly {
-		t.Errorf("fu = %v, want %d (weekly)", rr[dongxi.RepeatFreqUnit], dongxi.FreqUnitWeekly)
+	return out
+}
+
+// created returns the items that a commit creates, by title and type.
+func created(commit map[string]dongxi.CommitItem) map[string]string {
+	out := map[string]string{}
+	for uuid, item := range commit {
+		if item.T == dongxi.ItemTypeCreate {
+			key := toStr(item.P[dongxi.FieldTitle])
+			if item.E == dongxi.EntityChecklistItem {
+				key = "- " + key
+			}
+			out[key] = uuid
+		}
 	}
-	if toInt(rr[dongxi.RepeatFreqAmount]) != 2 {
-		t.Errorf("fa = %v, want 2", rr[dongxi.RepeatFreqAmount])
-	}
-	// Check offset has wd matching current weekday.
-	offsets, ok := rr[dongxi.RepeatOffset].([]any)
-	if !ok || len(offsets) != 1 {
-		t.Fatalf("of = %v, want 1-element array", rr[dongxi.RepeatOffset])
-	}
-	offset, ok := offsets[0].(map[string]any)
-	if !ok {
-		t.Fatalf("of[0] = %T, want map[string]any", offsets[0])
-	}
-	if toInt(offset[dongxi.OffsetWeekday]) != int(time.Now().Weekday()) {
-		t.Errorf("wd = %v, want %d (today's weekday)", offset[dongxi.OffsetWeekday], time.Now().Weekday())
+	return out
+}
+
+func wantError(t *testing.T, cmd *cobra.Command, args []string, flags map[string]string, want string) {
+	t.Helper()
+	err := runWithFlags(t, cmd, args, flags)
+	resetFlags(cmd, flags)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("got error %v, want %q", err, want)
 	}
 }
 
-func TestParseRepeatFrequencyMonthly(t *testing.T) {
-	rr, err := parseRepeatFrequency("3 monthly")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if toInt(rr[dongxi.RepeatFreqUnit]) != dongxi.FreqUnitMonthly {
-		t.Errorf("fu = %v, want %d (monthly)", rr[dongxi.RepeatFreqUnit], dongxi.FreqUnitMonthly)
-	}
-	if toInt(rr[dongxi.RepeatFreqAmount]) != 3 {
-		t.Errorf("fa = %v, want 3", rr[dongxi.RepeatFreqAmount])
-	}
-	offsets, ok := rr[dongxi.RepeatOffset].([]any)
-	if !ok || len(offsets) != 1 {
-		t.Fatalf("of = %v, want 1-element array", rr[dongxi.RepeatOffset])
-	}
-	offset, ok := offsets[0].(map[string]any)
-	if !ok {
-		t.Fatalf("of[0] = %T, want map[string]any", offsets[0])
-	}
-	if toInt(offset[dongxi.OffsetDay]) != time.Now().Day()-1 {
-		t.Errorf("dy = %v, want %d (today, from zero)", offset[dongxi.OffsetDay], time.Now().Day()-1)
-	}
-}
-
-func TestParseRepeatFrequencyAltUnits(t *testing.T) {
-	alts := []struct {
-		input string
-		fu    int
+// The expected fields match what the Things apps wrote for the same two rules.
+func TestRepeatWritesWhatThingsWrites(t *testing.T) {
+	setNow(t)
+	day := utcDay
+	for _, tt := range []struct {
+		name                  string
+		flags                 map[string]string
+		rule                  map[string]any
+		nextDate, createdFrom any
 	}{
-		{"1 day", dongxi.FreqUnitDaily},
-		{"1 days", dongxi.FreqUnitDaily},
-		{"1 week", dongxi.FreqUnitWeekly},
-		{"1 weeks", dongxi.FreqUnitWeekly},
-		{"1 month", dongxi.FreqUnitMonthly},
-		{"1 months", dongxi.FreqUnitMonthly},
+		{"weekly", map[string]string{"every": "1 weekly"}, map[string]any{
+			"rrv": 4.0, "tp": 0.0, "fu": 256.0, "fa": 1.0, "of": []any{map[string]any{"wd": 2.0}},
+			"ia": day("2026-03-10"), "sr": day("2026-03-10"), "ed": 64092211200.0, "rc": 0.0, "ts": 0.0,
+		}, day("2026-03-17"), day("2026-03-17")},
+		{"after completion", map[string]string{"every": "1 monthly", "type": "completion"}, map[string]any{
+			"rrv": 4.0, "tp": 1.0, "fu": 8.0, "fa": 1.0, "of": []any{},
+			"ia": 0.0, "sr": day("2026-03-10"), "ed": 64092211200.0, "rc": 0.0, "ts": 0.0,
+		}, nil, day("2026-03-11")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			history := []map[string]any{
+				makeArea("area", "Home"),
+				makeTask("t", "Water plants", anytime, inArea("area"), index(-867), with(dongxi.FieldReminderTime, 43200.0)),
+				makeChecklistItem("ci", "Balcony", "t"),
+			}
+			mock := setupMockState(t, history)
+			out := runText(t, repeatCmd, []string{"t"}, tt.flags)
+			if !strings.Contains(out, "starting 2026-03-10") {
+				t.Errorf("output does not give the first date: %s", out)
+			}
+
+			checkEqual(t, len(mock.lastCommit), 3)
+			templateUUID := created(mock.lastCommit)["Water plants"]
+			template := asSynced(t, mock.lastCommit[templateUUID].P)
+			want := map[string]any{
+				"tt": "Water plants", "tp": 0.0, "ss": 0.0, "st": 2.0, "sr": nil, "tir": tt.nextDate,
+				"icsd": tt.createdFrom, "icc": 1.0, "icp": false, "acrd": nil, "rr": tt.rule, "rt": []any{},
+				"ar": []any{"area"}, "pr": []any{}, "agr": []any{}, "ix": -867.0, "ato": 43200.0,
+				"dd": nil, "sp": nil, "tr": false, "lt": false, "sb": 0.0,
+			}
+			for field, v := range want {
+				if got, ok := template[field]; !ok {
+					t.Errorf("template has no %s", field)
+				} else {
+					checkEqual(t, got, v)
+				}
+			}
+
+			copied := asSynced(t, mock.lastCommit["t"].P)
+			delete(copied, dongxi.FieldModificationDate)
+			checkEqual(t, copied, map[string]any{
+				"rt": []any{templateUUID}, "sr": day("2026-03-10"), "tir": day("2026-03-10"), "st": 1.0,
+			})
+			checkEqual(t, mock.lastCommit[created(mock.lastCommit)["- Balcony"]].P[dongxi.FieldTaskIDs], []string{templateUUID})
+
+			// dongxi's own views show the copy in Today and the template under Repeating.
+			after := afterCommit(t, history, mock.lastCommit)
+			checkEqual(t, taskDestination(after.byUUID["t"].fields, nowFunc()), "today")
+			checkEqual(t, after.repeatTemplate(after.byUUID["t"]).uuid, templateUUID)
+			rows := after.upcomingTasks(nowFunc())
+			checkEqual(t, len(rows), 1)
+			checkEqual(t, rows[0].uuid, templateUUID)
+			checkEqual(t, rows[0].repeating, true)
+		})
 	}
-	for _, tt := range alts {
-		t.Run(tt.input, func(t *testing.T) {
-			rr, err := parseRepeatFrequency(tt.input)
+}
+
+func TestRepeatDates(t *testing.T) {
+	setNow(t) // Tuesday, March 10, 2026.
+	date := func(s string) time.Time { return time.Unix(int64(utcDay(s)), 0).UTC() }
+	for _, tt := range []struct {
+		every, start           string
+		flags                  map[string]string
+		first, next, last, off string
+	}{
+		{every: "1 day", start: "2026-03-10", first: "2026-03-10", next: "2026-03-11", off: `[{"dy":0}]`},
+		{every: "3 days", start: "2026-03-10", first: "2026-03-10", next: "2026-03-13", off: `[{"dy":0}]`},
+		{every: "1 week", start: "2026-03-10", flags: map[string]string{"days": "mon, Wed,friday"}, first: "2026-03-11", next: "2026-03-13", off: `[{"wd":1},{"wd":3},{"wd":5}]`},
+		{every: "2 weeks", start: "2026-03-10", flags: map[string]string{"days": "mon"}, first: "2026-03-16", next: "2026-03-30", off: `[{"wd":1}]`},
+		{every: "1 month", start: "2026-03-10", first: "2026-03-10", next: "2026-04-10", off: `[{"dy":9}]`},
+		{every: "3 months", start: "2026-12-31", first: "2026-12-31", next: "2027-03-31", off: `[{"dy":30}]`},
+		{every: "1 month", start: "2026-01-31", first: "2026-01-31", next: "2026-02-28", off: `[{"dy":30}]`},
+		{every: "1 year", start: "2026-03-10", first: "2026-03-10", next: "2027-03-10", off: `[{"dy":9,"mo":2}]`},
+		{every: "2 years", start: "2028-02-29", first: "2028-02-29", next: "2030-02-28", off: `[{"dy":28,"mo":1}]`},
+		{every: "1 daily", start: "2026-03-10", flags: map[string]string{"end-date": "2026-03-20"}, first: "2026-03-10", next: "2026-03-11", last: "2026-03-20", off: `[{"dy":0}]`},
+		{every: "1 weekly", start: "2026-03-10", flags: map[string]string{"end-count": "3"}, first: "2026-03-10", next: "2026-03-17", last: "2026-03-24", off: `[{"wd":2}]`},
+		{every: "1 yearly", start: "2026-03-10", flags: map[string]string{"end-count": "2"}, first: "2026-03-10", next: "2027-03-10", last: "2027-03-10", off: `[{"dy":9,"mo":2}]`},
+	} {
+		t.Run(tt.every+" from "+tt.start, func(t *testing.T) {
+			for name, value := range tt.flags {
+				if err := repeatCmd.Flags().Set(name, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			defer resetFlags(repeatCmd, tt.flags)
+			got, err := newRepeatSchedule(tt.every, date(tt.start))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if toInt(rr[dongxi.RepeatFreqUnit]) != tt.fu {
-				t.Errorf("fu = %v, want %d", rr[dongxi.RepeatFreqUnit], tt.fu)
+			checkEqual(t, got.first, date(tt.first))
+			checkEqual(t, got.next, date(tt.next))
+			last := float64(dongxi.RepeatEndNever)
+			if tt.last != "" {
+				last = utcDay(tt.last)
 			}
+			checkEqual(t, toFloat(got.rule[dongxi.RepeatEndDate]), last)
+			checkEqual(t, toFloat(got.rule[dongxi.RepeatAnchor]), utcDay(tt.first))
+			checkEqual(t, toFloat(got.rule[dongxi.RepeatScheduledRef]), utcDay(tt.start))
+			offsets, _ := json.Marshal(got.rule[dongxi.RepeatOffset])
+			checkEqual(t, string(offsets), tt.off)
 		})
 	}
 }
 
-func TestParseRepeatFrequencyEndDate(t *testing.T) {
-	rr, err := parseRepeatFrequency("1 daily")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if toInt(rr[dongxi.RepeatEndDate]) != int(dongxi.RepeatEndNever) {
-		t.Errorf("ed = %v, want %d (far future)", rr[dongxi.RepeatEndDate], dongxi.RepeatEndNever)
-	}
-	if toInt(rr[dongxi.RepeatCount]) != 0 {
-		t.Errorf("rc = %v, want 0 (unlimited)", rr[dongxi.RepeatCount])
-	}
+func TestRepeatStartsOnALaterStartDate(t *testing.T) {
+	setNow(t)
+	mock := setupMockState(t, []map[string]any{
+		makeTask("t", "Later", someday, with(dongxi.FieldScheduledDate, utcDay("2026-04-15"))),
+	})
+	row := runRows[RepeatOutput](t, repeatCmd, []string{"t"}, map[string]string{"every": "1 monthly"})
+	checkEqual(t, row.Action, "set repeat: 1 monthly")
+	copied := asSynced(t, mock.lastCommit["t"].P)
+	checkEqual(t, copied["sr"], utcDay("2026-04-15"))
+	checkEqual(t, copied["st"], 2.0)
 }
 
-func TestParseRepeatFrequencyWeeklyWithDays(t *testing.T) {
-	// Set the global flag to simulate --days flag.
-	old := flagRepeatDays
-	flagRepeatDays = "mon,wed,fri"
-	defer func() { flagRepeatDays = old }()
-
-	rr, err := parseRepeatFrequency("1 weekly")
-	if err != nil {
-		t.Fatal(err)
+func TestRepeatRefusals(t *testing.T) {
+	setNow(t)
+	setupMockState(t, []map[string]any{
+		makeArea("area", "Area"),
+		makeTask("t", "Plain"),
+		makeProject("project", "Project"),
+		makeHeading("heading", "Heading", "project"),
+		makeTask("template", "Template", someday, repeats(dongxi.FreqUnitDaily, 1)),
+		makeTask("copy", "Copy", anytime, copyOf("template")),
+		makeTask("done", "Done", completed),
+		makeTask("trashed", "Trashed", inTrash),
+		makeTask("due", "Due", with(dongxi.FieldDeadline, utcDay("2026-04-01"))),
+		makeProject("repeating", "Repeating project", copyOf("template")),
+		makeTask("inside", "Inside", inProject("repeating")),
+	})
+	daily := map[string]string{"every": "1 daily"}
+	for uuid, want := range map[string]string{
+		"missing": "no item found", "area": "not a to-do", "heading": "not a to-do", "project": "can't make projects repeat",
+		"template": "already repeats", "copy": "already repeats", "done": "already closed", "trashed": "in the Trash",
+		"due": "clear the deadline", "inside": "in a repeating project",
+	} {
+		wantError(t, repeatCmd, []string{uuid}, daily, want)
 	}
-	offsets, ok := rr[dongxi.RepeatOffset].([]any)
-	if !ok {
-		t.Fatalf("of = %T, want []any", rr[dongxi.RepeatOffset])
-	}
-	if len(offsets) != 3 {
-		t.Fatalf("of len = %d, want 3", len(offsets))
-	}
-	// Check that it parsed Monday(1), Wednesday(3), Friday(5).
-	wds := map[int]bool{}
-	for _, o := range offsets {
-		m := o.(map[string]any)
-		wds[toInt(m[dongxi.OffsetWeekday])] = true
-	}
-	if !wds[1] || !wds[3] || !wds[5] {
-		t.Errorf("weekdays = %v, want {1,3,5}", wds)
-	}
-}
-
-func TestParseRepeatFrequencyBadWeekday(t *testing.T) {
-	old := flagRepeatDays
-	flagRepeatDays = "mon,xyz"
-	defer func() { flagRepeatDays = old }()
-
-	_, err := parseRepeatFrequency("1 weekly")
-	if err == nil {
-		t.Error("expected error for bad weekday")
-	}
-}
-
-func TestParseRepeatFrequencyAfterCompletion(t *testing.T) {
-	old := flagRepeatType
-	flagRepeatType = "completion"
-	defer func() { flagRepeatType = old }()
-
-	rr, err := parseRepeatFrequency("1 daily")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if toInt(rr[dongxi.RepeatType]) != dongxi.RepeatAfterCompletion {
-		t.Errorf("tp = %v, want %d (after completion)", rr[dongxi.RepeatType], dongxi.RepeatAfterCompletion)
-	}
-}
-
-func TestParseRepeatFrequencyWithEndDate(t *testing.T) {
-	old := flagRepeatEndDate
-	flagRepeatEndDate = "2026-12-31"
-	defer func() { flagRepeatEndDate = old }()
-
-	rr, err := parseRepeatFrequency("1 daily")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ed := toInt(rr[dongxi.RepeatEndDate])
-	if ed == int(dongxi.RepeatEndNever) {
-		t.Errorf("end date should not be far future sentinel")
-	}
-	if ed <= 0 {
-		t.Errorf("end date = %d, want positive timestamp", ed)
-	}
-}
-
-func TestParseRepeatFrequencyWithBadEndDate(t *testing.T) {
-	old := flagRepeatEndDate
-	flagRepeatEndDate = "not-a-date"
-	defer func() { flagRepeatEndDate = old }()
-
-	_, err := parseRepeatFrequency("1 daily")
-	if err == nil {
-		t.Error("expected error for bad end date")
-	}
-}
-
-func TestParseRepeatFrequencyWithEndCount(t *testing.T) {
-	old := flagRepeatEndCount
-	flagRepeatEndCount = 10
-	defer func() { flagRepeatEndCount = old }()
-
-	rr, err := parseRepeatFrequency("1 weekly")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if toInt(rr[dongxi.RepeatCount]) != 10 {
-		t.Errorf("rc = %v, want 10", rr[dongxi.RepeatCount])
-	}
-}
-
-func TestParseRepeatFrequencyErrors(t *testing.T) {
-	bad := []struct {
-		name  string
-		input string
+	for _, tt := range []struct {
+		flags map[string]string
+		want  string
 	}{
-		{"zero amount", "0 daily"},
-		{"negative", "-1 weekly"},
-		{"non-integer", "abc daily"},
-		{"unknown unit", "1 yearly"},
-		{"missing amount", "daily"},
-		{"too many parts", "1 2 daily"},
-		{"empty", ""},
-	}
-	for _, tt := range bad {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseRepeatFrequency(tt.input)
-			if err == nil {
-				t.Errorf("parseRepeatFrequency(%q) should have failed", tt.input)
-			}
-		})
-	}
-}
-
-// makeRepeatCmd creates a cobra.Command with the same flags as repeatCmd.
-func makeRepeatCmd() *cobra.Command {
-	cmd := &cobra.Command{}
-	cmd.Flags().StringVar(&flagRepeatFrequency, "every", "", "")
-	cmd.Flags().BoolVar(&flagRepeatClear, "clear", false, "")
-	cmd.Flags().StringVar(&flagRepeatType, "type", "fixed", "")
-	cmd.Flags().StringVar(&flagRepeatDays, "days", "", "")
-	cmd.Flags().StringVar(&flagRepeatEndDate, "end-date", "", "")
-	cmd.Flags().IntVar(&flagRepeatEndCount, "end-count", 0, "")
-	return cmd
-}
-
-func TestRunRepeatSetDaily(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	err := runRepeat(cmd, []string{"task-1"})
-
-	w.Close()
-	os.Stdout = oldStdout
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	commit := mock.lastCommit["task-1"]
-	if commit.P[dongxi.FieldRepeatRule] == nil {
-		t.Error("expected repeat rule to be set")
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("1 daily")) {
-		t.Error("expected frequency in output")
+		{nil, "specify --every"},
+		{map[string]string{"clear": "true"}, "Repeat > Stop"},
+		{map[string]string{"every": "daily"}, "frequency must be"},
+		{map[string]string{"every": "0 daily"}, "1 to 1000"},
+		{map[string]string{"every": "x daily"}, "1 to 1000"},
+		{map[string]string{"every": "1 fortnight"}, "unknown unit"},
+		{map[string]string{"every": "1 daily", "type": "sometimes"}, "unknown repeat type"},
+		{map[string]string{"every": "1 daily", "days": "mon"}, "needs a weekly"},
+		{map[string]string{"every": "1 weekly", "days": "mon,xyz"}, "unknown weekday"},
+		{map[string]string{"every": "1 weekly", "type": "completion", "days": "mon"}, "need a fixed schedule"},
+		{map[string]string{"every": "1 weekly", "end-date": "soon"}, "parse --end-date"},
+		{map[string]string{"every": "1 weekly", "end-date": "2026-03-16"}, "ends before its second date, 2026-03-17"},
+		{map[string]string{"every": "1 weekly", "end-count": "1"}, "from 2 to 1000"},
+		{map[string]string{"every": "1 weekly", "end-count": "3", "end-date": "2026-04-16"}, "either --end-date or --end-count"},
+	} {
+		wantError(t, repeatCmd, []string{"t"}, tt.flags, tt.want)
 	}
 }
 
-func TestRunRepeatClear(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = ""
-	flagRepeatClear = true
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	err := runRepeat(cmd, []string{"task-1"})
-
-	w.Close()
-	os.Stdout = oldStdout
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	commit := mock.lastCommit["task-1"]
-	if _, ok := commit.P[dongxi.FieldRepeatRule]; !ok {
-		t.Error("expected repeat rule key in payload")
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("cleared repeat")) {
-		t.Error("expected 'cleared repeat' in output")
-	}
-}
-
-func TestRunRepeatNoFlags(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = ""
-	flagRepeatClear = false
-
-	err := runRepeat(cmd, []string{"task-1"})
-	if err == nil {
-		t.Fatal("expected error when neither --every nor --clear given")
-	}
-}
-
-func TestRunRepeatNotATask(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeArea("area-1", "Work"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-
-	err := runRepeat(cmd, []string{"area-1"})
-	if err == nil {
-		t.Fatal("expected error for non-task entity")
-	}
-}
-
-func TestRunRepeatNotFound(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-
-	err := runRepeat(cmd, []string{"nonexistent"})
-	if err == nil {
-		t.Fatal("expected error for nonexistent UUID")
-	}
-}
-
-func TestRunRepeatBadFrequency(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "bad"
-	flagRepeatClear = false
-
-	err := runRepeat(cmd, []string{"task-1"})
-	if err == nil {
-		t.Fatal("expected error for bad frequency")
-	}
-}
-
-func TestRunRepeatJSON(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	old := flagJSON
-	flagJSON = true
-	defer func() { flagJSON = old }()
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	err := runRepeat(cmd, []string{"task-1"})
-
-	w.Close()
-	os.Stdout = oldStdout
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	if buf.Len() == 0 {
-		t.Error("expected JSON output")
-	}
-}
-
-func TestRunRepeatJSONClear(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", "Buy milk"),
-	})
-
-	old := flagJSON
-	flagJSON = true
-	defer func() { flagJSON = old }()
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = ""
-	flagRepeatClear = true
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	err := runRepeat(cmd, []string{"task-1"})
-
-	w.Close()
-	os.Stdout = oldStdout
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("cleared repeat")) {
-		t.Error("expected 'cleared repeat' in JSON output")
-	}
-}
-
-func TestRunRepeatUntitledTask(t *testing.T) {
-	setupMockState(t, []map[string]any{
-		makeTask("task-1", ""),
-	})
-
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	err := runRepeat(cmd, []string{"task-1"})
-
-	w.Close()
-	os.Stdout = oldStdout
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("(untitled)")) {
-		t.Error("expected (untitled) in output")
-	}
-}
-
-func TestRunRepeatLoadStateErr(t *testing.T) {
-	setupMockStateErr(t, fmt.Errorf("mock load error"))
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-	err := runRepeat(cmd, []string{"task-1"})
-	if err == nil || err.Error() != "mock load error" {
-		t.Fatalf("expected load error, got %v", err)
-	}
-}
-
-func TestRunRepeatGetHistoryErr(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{makeTask("task-1", "Buy milk")})
-	mock.getHistoryErr = fmt.Errorf("history error")
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-	err := runRepeat(cmd, []string{"task-1"})
-	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("history error")) {
-		t.Fatalf("expected history error, got %v", err)
-	}
-}
-
-func TestRunRepeatCommitErr(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{makeTask("task-1", "Buy milk")})
-	mock.commitErr = fmt.Errorf("commit error")
-	cmd := makeRepeatCmd()
-	flagRepeatFrequency = "1 daily"
-	flagRepeatClear = false
-	err := runRepeat(cmd, []string{"task-1"})
-	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("commit error")) {
-		t.Fatalf("expected commit error, got %v", err)
-	}
+func TestRepeatServiceErrors(t *testing.T) {
+	daily := map[string]string{"every": "1 daily"}
+	setupMockStateErr(t, errors.New("load failed"))
+	wantError(t, repeatCmd, []string{"t"}, daily, "load failed")
+	mock := setupMockState(t, []map[string]any{makeTask("t", "T")})
+	mock.commitErr = errors.New("commit failed")
+	wantError(t, repeatCmd, []string{"t"}, daily, "commit failed")
+	mock.getHistoryErr = errors.New("history failed")
+	wantError(t, repeatCmd, []string{"t"}, daily, "history failed")
 }

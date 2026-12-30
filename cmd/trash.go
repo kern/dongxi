@@ -37,6 +37,9 @@ func runTrash(cmd *cobra.Command, args []string) error {
 		if !item.isTaskEntity() {
 			return fmt.Errorf("%s is a %s, not a task", query, item.entity)
 		}
+		if err := s.checkTrash(item); err != nil {
+			return err
+		}
 		commit[item.uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeModify,
 			E: dongxi.EntityType(item.entity),

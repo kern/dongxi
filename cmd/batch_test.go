@@ -749,7 +749,7 @@ func TestRunBatchConvert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	commit := mock.lastCommit["task-1"]
+	commit := mock.lastCommit[created(mock.lastCommit)["Buy milk"]]
 	if commit.P[dongxi.FieldType] != int(dongxi.TaskTypeProject) {
 		t.Errorf("expected project type, got %v", commit.P[dongxi.FieldType])
 	}
@@ -1157,7 +1157,7 @@ func TestRunBatchConvertToTask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	commit := mock.lastCommit["proj-1"]
+	commit := mock.lastCommit[created(mock.lastCommit)["My Project"]]
 	if commit.P[dongxi.FieldType] != int(dongxi.TaskTypeTask) {
 		t.Errorf("expected task type, got %v", commit.P[dongxi.FieldType])
 	}

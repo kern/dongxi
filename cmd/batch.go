@@ -45,13 +45,15 @@ Additional fields depend on the operation. Fields marked with ? are optional.
 OPERATIONS
 
   complete   Mark a task as completed.
-             Fields: uuid
+             Fields: uuid, open_todos?
+             For a project with open to-dos, set open_todos to "complete" or
+             "cancel" to close them too.
 
   reopen     Reopen a completed or cancelled task.
              Fields: uuid
 
   cancel     Cancel a task (mark as cancelled).
-             Fields: uuid
+             Fields: uuid, open_todos? (as for complete)
 
   trash      Move a task to the trash.
              Fields: uuid
@@ -77,7 +79,9 @@ OPERATIONS
              Set note/scheduled/deadline to "" to clear it.
              Dates use YYYY-MM-DD format.
 
-  convert    Convert a task to a project or vice versa.
+  convert    Replace a task with a project or vice versa. The new item has a new
+             UUID, and a checklist becomes the project's to-dos. Use a separate
+             batch for other changes to the same item.
              Fields: uuid, to (must be "task" or "project")
 
 MERGING
@@ -142,7 +146,15 @@ type batchOp struct {
 	Note        *string `json:"note,omitempty" jsonschema:"for edit: replaces the existing notes"`
 	Scheduled   *string `json:"scheduled,omitempty" jsonschema:"for edit: start date"`
 	Deadline    *string `json:"deadline,omitempty" jsonschema:"for edit: due date"`
+	OpenTodos   string  `json:"open_todos,omitempty" jsonschema:"for complete and cancel, on a project with open to-dos: complete or cancel them too"`
 	To          string  `json:"to,omitempty" jsonschema:"for convert: target type"`
+}
+
+// conversion is a convert operation, by its position in the batch.
+type conversion struct {
+	item      *replayedItem
+	to        dongxi.TaskType
+	operation int
 }
 
 // batchAccum accumulates commit fields for a single UUID.
@@ -193,6 +205,9 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 	// Accumulate operations per UUID.
 	accums := map[string]*batchAccum{}
+	commit := changeSet{}
+	var statuses []statusRequest
+	var conversions []conversion
 	var ordered []*batchAccum // In the order given.
 	getAccum := func(uuid string, entity dongxi.EntityType) *batchAccum {
 		a, ok := accums[uuid]
@@ -203,6 +218,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				payload: map[string]any{dongxi.FieldModificationDate: now},
 			}
 			accums[uuid] = a
+			commit[uuid] = dongxi.CommitItem{T: dongxi.ItemTypeModify, E: entity, P: a.payload}
 			ordered = append(ordered, a)
 		}
 		return a
@@ -240,8 +256,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
-			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusCompleted)
-			a.payload[dongxi.FieldStopDate] = now
+			statuses = append(statuses, statusRequest{item, dongxi.TaskStatusCompleted, op.OpenTodos, fmt.Sprintf("operation %d (complete): ", i)})
 			a.descriptions = append(a.descriptions, fmt.Sprintf("complete %q", title))
 
 		case "reopen":
@@ -249,8 +264,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
-			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusOpen)
-			a.payload[dongxi.FieldStopDate] = nil
+			statuses = append(statuses, statusRequest{item, dongxi.TaskStatusOpen, "", fmt.Sprintf("operation %d (reopen): ", i)})
 			a.descriptions = append(a.descriptions, fmt.Sprintf("reopen %q", title))
 
 		case "cancel":
@@ -258,13 +272,15 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
-			a.payload[dongxi.FieldStatus] = int(dongxi.TaskStatusCancelled)
-			a.payload[dongxi.FieldStopDate] = now
+			statuses = append(statuses, statusRequest{item, dongxi.TaskStatusCancelled, op.OpenTodos, fmt.Sprintf("operation %d (cancel): ", i)})
 			a.descriptions = append(a.descriptions, fmt.Sprintf("cancel %q", title))
 
 		case "trash":
 			if !item.isTaskEntity() {
 				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
+			}
+			if err := s.checkTrash(item); err != nil {
+				return fmt.Errorf("operation %d: %w", i, err)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldTrashed] = true
@@ -321,6 +337,9 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			}
 
 			if op.Destination != "" {
+				if err := item.checkSchedulable(); err != nil {
+					return fmt.Errorf("operation %d: %w", i, err)
+				}
 				switch strings.ToLower(op.Destination) {
 				case "inbox":
 					a.payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationInbox)
@@ -431,6 +450,12 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				}
 			}
 
+			if op.Scheduled != nil || op.Deadline != nil {
+				if err := item.checkSchedulable(); err != nil {
+					return fmt.Errorf("operation %d: %w", i, err)
+				}
+			}
+
 			if op.Scheduled != nil {
 				if *op.Scheduled == "" {
 					clearStartDate(item, a.payload)
@@ -481,10 +506,14 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("operation %d: unknown convert target %q", i, op.To)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
-			a.payload[dongxi.FieldType] = int(targetType)
+			conversions = append(conversions, conversion{item, targetType, i})
 			a.descriptions = append(a.descriptions, fmt.Sprintf("convert %q -> %s", title, op.To))
 
 		}
+	}
+
+	if err := s.setStatuses(commit, statuses, now); err != nil {
+		return err
 	}
 
 	// Resolve tag accumulations against current state.
@@ -503,6 +532,17 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		a.payload[dongxi.FieldTagIDs] = finalTags
 	}
 
+	// Converting replaces the item, so nothing else can change it.
+	for _, c := range conversions {
+		if len(accums[c.item.uuid].descriptions) > 1 {
+			return fmt.Errorf("operation %d (convert): convert %q in a separate batch from its other changes", c.operation, c.item.title())
+		}
+		if _, err := s.convertItem(commit, c.item, c.to, now); err != nil {
+			return fmt.Errorf("operation %d (convert): %w", c.operation, err)
+		}
+		accums[c.item.uuid].payload = commit[c.item.uuid].P
+	}
+
 	// Dry run.
 	if flagBatchDryRun {
 		if flagJSON {
@@ -514,26 +554,16 @@ func runBatch(cmd *cobra.Command, args []string) error {
 					Payload:      a.payload,
 				})
 			}
-			return printJSON(BatchOutput{DryRun: true, Operations: ops, Count: len(accums)})
+			return printJSON(BatchOutput{DryRun: true, Operations: ops, Count: len(commit)})
 		}
 
-		fmt.Printf("Dry run: %d item(s) would be modified\n\n", len(accums))
+		fmt.Printf("Dry run: %d item(s) would be modified\n\n", len(commit))
 		for _, a := range ordered {
 			for _, d := range a.descriptions {
 				fmt.Printf("  %s\n", d)
 			}
 		}
 		return nil
-	}
-
-	// Build commit.
-	commit := map[string]dongxi.CommitItem{}
-	for uuid, a := range accums {
-		commit[uuid] = dongxi.CommitItem{
-			T: dongxi.ItemTypeModify,
-			E: a.entity,
-			P: a.payload,
-		}
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
@@ -550,7 +580,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			})
 		}
 		return printJSON(BatchOutput{
-			Committed:   len(accums),
+			Committed:   len(commit),
 			Operations:  ops,
 			ServerIndex: resp.ServerHeadIndex,
 		})
@@ -561,7 +591,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			fmt.Printf("  %s\n", d)
 		}
 	}
-	fmt.Printf("\n%d item(s) committed. Server index: %d\n", len(accums), resp.ServerHeadIndex)
+	fmt.Printf("\n%d item(s) committed. Server index: %d\n", len(commit), resp.ServerHeadIndex)
 	return nil
 }
 

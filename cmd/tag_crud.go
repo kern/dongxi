@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -28,19 +32,26 @@ var editTagCmd = &cobra.Command{
 var deleteTagCmd = &cobra.Command{
 	Use:   "delete-tag <uuid>",
 	Short: "Delete a tag",
-	Args:  cobra.ExactArgs(1),
-	RunE:  runDeleteTag,
+	Long: `Delete a tag and the tags nested under it, and take them off all items.
+
+If that affects other tags or items, --yes is required.`,
+	Args: cobra.ExactArgs(1),
+	RunE: runDeleteTag,
 }
 
 var (
 	flagEditTagTitle    string
 	flagEditTagShortcut string
+
+	flagDeleteTagConfirm bool
 )
 
 func init() {
 	createTagCmd.Flags().StringVarP(&flagCreateTagTitle, "title", "t", "", "Tag title (required)")
 	createTagCmd.Flags().StringVar(&flagCreateTagShortcut, "shortcut", "", "Keyboard shortcut (single character)")
 	_ = createTagCmd.MarkFlagRequired("title")
+
+	deleteTagCmd.Flags().BoolVar(&flagDeleteTagConfirm, "yes", false, "Also delete nested tags and take the tags off items")
 
 	editTagCmd.Flags().StringVar(&flagEditTagTitle, "title", "", "New title")
 	editTagCmd.Flags().StringVar(&flagEditTagShortcut, "shortcut", "", "Keyboard shortcut (single character, or \"\" to clear)")
@@ -179,17 +190,14 @@ func runDeleteTag(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%s is not a tag", args[0])
 	}
 
+	commit, summary := s.deleteTag(item, float64(time.Now().UnixNano())/1e9)
+	if summary != "" && !flagDeleteTagConfirm {
+		return fmt.Errorf("deleting tag %q also %s; use --yes to confirm", item.title(), summary)
+	}
+
 	histInfo, err := client.GetHistory(historyKey)
 	if err != nil {
 		return fmt.Errorf("fetch history info: %w", err)
-	}
-
-	commit := map[string]dongxi.CommitItem{
-		item.uuid: {
-			T: dongxi.ItemTypeDelete,
-			E: dongxi.EntityTag,
-			P: map[string]any{},
-		},
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
@@ -208,4 +216,43 @@ func runDeleteTag(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  Deleted tag: %s\n", title)
 	fmt.Printf("Server index: %d\n", resp.ServerHeadIndex)
 	return nil
+}
+
+// deleteTag deletes a tag as Things does, with the tags nested under it, and
+// takes them off every item. It also says what changes besides the tag itself.
+func (s *thingsState) deleteTag(tag *replayedItem, now float64) (changeSet, string) {
+	changes := changeSet{}
+	scope := s.tagScope(tag.uuid)
+	var nested []string
+	uses := 0
+	for i := range s.items {
+		item := &s.items[i]
+		if scope[item.uuid] {
+			changes.remove(item)
+			if item != tag {
+				nested = append(nested, strconv.Quote(item.title()))
+			}
+			continue
+		}
+		tags := toStringSlice(item.fields[dongxi.FieldTagIDs])
+		kept := slices.DeleteFunc(slices.Clone(tags), func(uuid string) bool { return scope[uuid] })
+		if len(kept) == len(tags) {
+			continue
+		}
+		uses++
+		fields := map[string]any{dongxi.FieldTagIDs: append([]string{}, kept...)}
+		if item.isTaskEntity() {
+			fields[dongxi.FieldModificationDate] = now
+		}
+		changes.modify(item, fields)
+	}
+
+	var effects []string
+	if len(nested) > 0 {
+		effects = append(effects, fmt.Sprintf("deletes %d nested tag(s) (%s)", len(nested), strings.Join(nested, ", ")))
+	}
+	if uses > 0 {
+		effects = append(effects, fmt.Sprintf("removes tags from %d item(s)", uses))
+	}
+	return changes, strings.Join(effects, " and ")
 }

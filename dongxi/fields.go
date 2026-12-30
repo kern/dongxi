@@ -98,7 +98,7 @@ const (
 //	{
 //	  "rrv": 4,            // repeat rule version
 //	  "tp":  0,            // 0=fixed schedule, 1=after completion
-//	  "fu":  256,          // frequency unit: 8=monthly, 16=daily, 256=weekly
+//	  "fu":  256,          // frequency unit: 4=yearly, 8=monthly, 16=daily, 256=weekly
 //	  "fa":  2,            // frequency amount (every N units)
 //	  "of":  [{"wd": 1}], // offset: wd=weekday (0=Sun..6=Sat), dy=day of month
 //	  "ia":  1609459200,   // instance anchor (start date, unix timestamp)
@@ -110,7 +110,7 @@ const (
 const (
 	RepeatVersion      = "rrv" // int: always 4
 	RepeatType         = "tp"  // int: 0=fixed schedule, 1=after completion
-	RepeatFreqUnit     = "fu"  // int: 8=monthly, 16=daily, 256=weekly
+	RepeatFreqUnit     = "fu"  // int: 4=yearly, 8=monthly, 16=daily, 256=weekly
 	RepeatFreqAmount   = "fa"  // int: every N units
 	RepeatOffset       = "of"  // []map: offset array (dy=day of month, wd=weekday)
 	RepeatAnchor       = "ia"  // int64: instance anchor timestamp
@@ -124,10 +124,12 @@ const (
 const (
 	OffsetDay     = "dy" // int: day of month from zero (0=1st, 22=23rd, -1=last), or 0 for daily
 	OffsetWeekday = "wd" // int: day of week (0=Sunday .. 6=Saturday)
+	OffsetMonth   = "mo" // int: for yearly rules, month from zero (0=January .. 11=December)
 )
 
 // Frequency unit values for RepeatFreqUnit.
 const (
+	FreqUnitYearly  = 4
 	FreqUnitMonthly = 8
 	FreqUnitDaily   = 16
 	FreqUnitWeekly  = 256

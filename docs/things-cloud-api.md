@@ -53,6 +53,7 @@ The **Source** columns say how each fact is known:
 | **O** | Observed in responses from the live service or in commits written by the Things apps |
 | **D** | Used by dongxi, but not separately checked for this document |
 | **S** | Reported by the open source [things-cloud-sdk](https://github.com/nicolai86/things-cloud-sdk) or its [maintained fork](https://github.com/arthursoares/things-cloud-sdk) |
+| **C** | Seen in [commits captured from the apps](https://github.com/pachamaker/things-cloud-mcp/tree/main/testdata/captures) by another project |
 | **I** | Inferred from the name, the values, or the Things database columns |
 
 ### Data types
@@ -632,6 +633,8 @@ A repeating to-do is a **template**: an item with `rr` set, `st: 2`, and no `sr`
 The apps create a normal to-do from it for each date, with the template's ID in
 `rt`. The server does not create these. It happens when an app runs.
 
+**Never set `rr` on the to-do that the user sees.** The apps never do.
+
 ```json
 {
   "rrv": 4,
@@ -656,7 +659,7 @@ This repeats every two weeks on Monday, from 2026-03-09.
 | `fu` | int | Unit | `16` day, `256` week, `8` month, `4` year (S) | O |
 | `fa` | int | Repeat every this many units | `1` or more | O |
 | `of` | array | Days within the unit, below | `[{"wd":1}]` | O |
-| `ia` | day | First date. The schedule counts from here | `1773014400` | O |
+| `ia` | day | First date. The schedule counts from here. `0` in new rules that repeat after completion (C) | `1773014400` | O |
 | `sr` | day | Reference date for the start of the rule. Often equal to `ia` | `1773014400` | O |
 | `ed` | day | Last date. `64092211200` (4001-01-01) means never | `64092211200` | O |
 | `rc` | int | Number of times to repeat. `0` means no limit | `0` | O |
@@ -680,13 +683,52 @@ This repeats every two weeks on Monday, from 2026-03-09.
 | The second Monday of the month | `8` | `[{"wd":1,"wdo":2}]` |
 | March 1 | `4` | `[{"mo":2,"dy":0}]` |
 
+A rule that repeats after completion has an empty `of` (C). Older ones have a day
+there, which the apps ignore.
+
+### Making a to-do repeat
+
+One commit does both of these (C):
+
+1. Create the template: a copy of the to-do with `rr`, `st: 2`, `sr: null`,
+   `rt: []`, and `icc: 1`. Copy the checklist too (I).
+2. Turn the to-do into the first copy:
+   `{"rt": ["<template>"], "sr": <first date>, "tir": <first date>, "st": 1, "md": <now>}`.
+
+| Template field | Fixed schedule | After completion |
+|---|---|---|
+| `tir` | Second date | `null` |
+| `icsd` | Second date | Day after the first date |
+
+A to-do in a repeating project can't have its own rule, and a copy can't repeat.
+
+### Creating the next copy
+
+On the day in `tir`, an app creates the copy and changes the template in the same
+commit (O):
+
+| Template field | Fixed schedule | After completion |
+|---|---|---|
+| `icc` | One more | One more |
+| `icsd` | Day after the copy's date | Day after the copy's date |
+| `tir` | Next date | `null` |
+| `acrd` | Unchanged | `null` |
+
+The copy has `lt: true`, `sr` and `tir` set to its date, and `cd` set to local
+midnight of that date. It starts with `st: 2`, which becomes `1` later.
+
 ### Completing a repeating to-do
 
 1. The to-do gets `ss`, `sp`, and `md`, like any other.
-2. If the rule has `tp: 1`, the app sets `acrd` on the template to the completion
-   date. It also updates `tir`, `icsd`, and `icc` as it creates the next one.
+2. If the rule has `tp: 1`, the same commit changes the template (O):
+   `{"acrd": <today>, "tir": <next start>}`. The next start is today plus `fa` units,
+   plus `ts` days.
 
-An app has to be running for the next to-do to appear.
+Step 2 is required. Without a date in `tir`, no app creates the next copy and the
+repeat ends. Reopening the to-do sets both fields to `null`. An app has to be
+running for the next to-do to appear.
+
+What the apps write to pause or stop a repeat has not been seen.
 
 ## Recipes
 
@@ -789,6 +831,18 @@ Each row is the `p` of a modify (`"t": 1`). Send only the fields that change, pl
 Arrays are replaced, not merged. To add a tag, send all the tags the item should
 have. When you move an item, clear the old parents.
 
+### Complete a project
+
+The app asks what to do with open to-dos. One commit then completes or cancels
+them (`ss` of `3` or `2`), completes the open headings, and completes the project
+(O). To-dos in the Trash stay as they are.
+
+### Convert a to-do to a project
+
+The apps never change `tp`. One commit creates a new project with the same details,
+creates a to-do in it for each checklist item, and deletes the old to-do and its
+checklist items (O).
+
 ### Delete a to-do
 
 Move it to the Trash with `tr: true` unless the user asked for permanent deletion.
@@ -841,7 +895,8 @@ Delete the item's checklist items as well.
 | Delete | `2` | `{}` |
 
 Before you delete an area or tag, remove its ID from the items that use it. The
-server does not do this.
+server does not do this. Deleting a tag in the apps also deletes the tags nested
+under it.
 
 ## Writing safely
 
@@ -856,8 +911,8 @@ commit can only be removed by resetting the history.
   too (S).
 - **Encode dates as midnight UTC.**
 - **Use the CRC-32 for `ch`.**
-- **Be careful with repeating items.** Changing a template or its copies outside
-  the apps is not well understood.
+- **Be careful with repeating items.** Follow [Repeat rules](#repeat-rules). Don't
+  give a template a start date or deadline.
 - **Handle `409`** by syncing and checking the change again. Don't resend it
   blindly.
 - **Ignore unknown fields** when you read, and don't send them back.
@@ -865,6 +920,8 @@ commit can only be removed by resetting the history.
 
 ## Open questions
 
+- What the apps write to pause or stop a repeat, to trash a copy that repeats after
+  completion, and to repeat a project.
 - Whether a commit is accepted without `Authorization`, as reads are.
 - Which headers a commit requires.
 - What `_cnt` does.
