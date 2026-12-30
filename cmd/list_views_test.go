@@ -44,9 +44,9 @@ func TestListArea(t *testing.T) {
 		makeTask("task", "Task", anytime, inArea("home")),
 		makeProject("project", "Project", inArea("home")),
 		makeTask("step", "Step", anytime, inProject("project")),
-		makeTask("template", "Repeats", someday, inArea("home"), repeats(dongxi.FreqUnitDaily, 1)),
+		makeTask("template", "Repeats", someday, inArea("home"), repeats(dongxi.FreqUnitDaily, 1), with(dongxi.FieldRepeatPaused, true)),
 	})
-	out := runText(t, listCmd, nil, map[string]string{"area": "Home"})
+	out := runText(t, listCmd, nil, map[string]string{"area": "Home", "show-later": "true"})
 	checkEqual(t, out, "  Project  [project]\n  Task  [task]\n\n  --- Someday ---\n  Later  [later]\n\n3 task(s)\n")
 }
 

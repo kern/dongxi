@@ -316,6 +316,10 @@ func TestAreaShowLater(t *testing.T) {
 		makeTask("waiting", "Waiting template", inArea("work"), someday, repeats(dongxi.FreqUnitDaily, 1)),
 		makeTask("copy", "Waiting copy", inArea("work"), anytime, copyOf("waiting"), with(dongxi.FieldScheduledDate, utcDay("2026-03-10"))),
 	})
+	collapsed := runRows[[]ItemOutput](t, listCmd, nil, map[string]string{"area": "work"})
+	if len(collapsed) != 2 || collapsed[0].UUID != "copy" || collapsed[1].UUID != "regular" {
+		t.Fatalf("unexpected collapsed area: %+v", collapsed)
+	}
 	flags := map[string]string{"area": "work", "show-later": "true"}
 	rows := runRows[[]ItemOutput](t, listCmd, nil, flags)
 	var ids []string

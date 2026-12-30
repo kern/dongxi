@@ -42,7 +42,7 @@ func init() {
 	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID or exact title")
 	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
 	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
-	listCmd.Flags().BoolVar(&flagListLater, "show-later", false, "Reveal upcoming items in the default area view")
+	listCmd.Flags().BoolVar(&flagListLater, "show-later", false, "Reveal Upcoming and Someday in the default area view")
 	rootCmd.AddCommand(listCmd)
 }
 
@@ -184,6 +184,11 @@ func runList(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		if areaView && (s.parentProjectID(&t) != "" || t.fields[dongxi.FieldRepeatRule] != nil) {
+			continue
+		}
+		if areaView && !flagListLater &&
+			(toInt(t.fields[dongxi.FieldDestination]) == int(dongxi.TaskDestinationSomeday) ||
+				toFloat(t.fields[dongxi.FieldScheduledDate]) >= float64(tomorrow.Unix())) {
 			continue
 		}
 		if projectUUID != "" && s.parentProjectID(&t) != projectUUID {
