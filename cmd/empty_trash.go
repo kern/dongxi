@@ -23,27 +23,19 @@ func init() {
 }
 
 func runEmptyTrash(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
 
-	// Find all trashed items.
-	var trashed []replayedItem
-	for _, item := range s.items {
-		if !toBool(item.fields[dongxi.FieldTrashed]) {
-			continue
-		}
-		trashed = append(trashed, item)
-	}
-
+	trashed := s.trashContents()
 	if len(trashed) == 0 {
 		fmt.Println("Trash is empty.")
 		return nil
 	}
 
 	if !flagEmptyTrashConfirm {
-		return fmt.Errorf("this will permanently delete %d item(s); use --yes to confirm", len(trashed))
+		return fmt.Errorf("this will permanently delete %d item(s), including the contents of trashed projects; use --yes to confirm", len(trashed))
 	}
 
 	histInfo, err := client.GetHistory(historyKey)
@@ -56,6 +48,7 @@ func runEmptyTrash(cmd *cobra.Command, args []string) error {
 		commit[item.uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeDelete,
 			E: dongxi.EntityType(item.entity),
+			P: map[string]any{},
 		}
 	}
 
@@ -74,4 +67,23 @@ func runEmptyTrash(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Permanently deleted %d item(s).\n", len(trashed))
 	fmt.Printf("Server index: %d\n", resp.ServerHeadIndex)
 	return nil
+}
+
+// trashContents returns the trashed items, everything in trashed projects, and
+// the checklists of both. Without their parents, these would show up in Anytime.
+func (s *thingsState) trashContents() []replayedItem {
+	var result []replayedItem
+	deleted := map[string]bool{}
+	for _, item := range s.items {
+		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(&item) {
+			deleted[item.uuid] = true
+			result = append(result, item)
+		}
+	}
+	for _, item := range s.items {
+		if deleted[firstString(item.fields[dongxi.FieldTaskIDs])] {
+			result = append(result, item)
+		}
+	}
+	return result
 }

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -48,7 +47,7 @@ func init() {
 }
 
 func runCreateTag(cmd *cobra.Command, args []string) error {
-	_, client, historyKey, err := loadState()
+	_, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -58,45 +57,24 @@ func runCreateTag(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("fetch history info: %w", err)
 	}
 
-	now := float64(time.Now().UnixNano()) / 1e9
 	tagUUID := newUUID()
-
-	createCommit := map[string]dongxi.CommitItem{
-		tagUUID: {
-			T: dongxi.ItemTypeCreate,
-			E: dongxi.EntityTag,
-			P: map[string]any{
-				dongxi.FieldTitle:    "",
-				dongxi.FieldIndex:    dongxi.DefaultIndex,
-				dongxi.FieldShortcut: nil,
-				dongxi.FieldSyncMeta: dongxi.SyncMeta,
-			},
-		},
-	}
-
-	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, createCommit)
-	if err != nil {
-		return fmt.Errorf("commit create: %w", err)
-	}
-
-	modifyPayload := map[string]any{
-		dongxi.FieldTitle:            flagCreateTagTitle,
-		dongxi.FieldModificationDate: now,
+	payload := map[string]any{
+		dongxi.FieldTitle:        flagCreateTagTitle,
+		dongxi.FieldIndex:        dongxi.DefaultIndex,
+		dongxi.FieldShortcut:     nil,
+		dongxi.FieldParentTagIDs: []string{},
+		dongxi.FieldSyncMeta:     dongxi.SyncMeta,
 	}
 	if flagCreateTagShortcut != "" {
-		modifyPayload[dongxi.FieldShortcut] = flagCreateTagShortcut
+		payload[dongxi.FieldShortcut] = flagCreateTagShortcut
 	}
-	modifyCommit := map[string]dongxi.CommitItem{
-		tagUUID: {
-			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTag,
-			P: modifyPayload,
-		},
+	commit := map[string]dongxi.CommitItem{
+		tagUUID: {T: dongxi.ItemTypeCreate, E: dongxi.EntityTag, P: payload},
 	}
 
-	resp, err = client.Commit(historyKey, resp.ServerHeadIndex, modifyCommit)
+	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
 	if err != nil {
-		return fmt.Errorf("commit modify: %w", err)
+		return fmt.Errorf("commit: %w", err)
 	}
 
 	if flagJSON {
@@ -114,7 +92,7 @@ func runCreateTag(cmd *cobra.Command, args []string) error {
 }
 
 func runEditTag(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -132,8 +110,7 @@ func runEditTag(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("fetch history info: %w", err)
 	}
 
-	now := float64(time.Now().UnixNano()) / 1e9
-	payload := map[string]any{dongxi.FieldModificationDate: now}
+	payload := map[string]any{}
 	changes := []string{}
 
 	if cmd.Flags().Changed("title") {
@@ -189,7 +166,7 @@ func runEditTag(cmd *cobra.Command, args []string) error {
 }
 
 func runDeleteTag(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -211,6 +188,7 @@ func runDeleteTag(cmd *cobra.Command, args []string) error {
 		item.uuid: {
 			T: dongxi.ItemTypeDelete,
 			E: dongxi.EntityTag,
+			P: map[string]any{},
 		},
 	}
 

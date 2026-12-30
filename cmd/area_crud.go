@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -37,7 +36,7 @@ func init() {
 }
 
 func runCreateArea(cmd *cobra.Command, args []string) error {
-	_, client, historyKey, err := loadState()
+	_, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -47,41 +46,23 @@ func runCreateArea(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("fetch history info: %w", err)
 	}
 
-	now := float64(time.Now().UnixNano()) / 1e9
 	areaUUID := newUUID()
-
-	createCommit := map[string]dongxi.CommitItem{
+	commit := map[string]dongxi.CommitItem{
 		areaUUID: {
 			T: dongxi.ItemTypeCreate,
 			E: dongxi.EntityArea,
 			P: map[string]any{
-				dongxi.FieldTitle:    "",
+				dongxi.FieldTitle:    flagCreateAreaTitle,
+				dongxi.FieldTagIDs:   []string{},
 				dongxi.FieldIndex:    dongxi.DefaultIndex,
-				dongxi.FieldTrashed:  false,
 				dongxi.FieldSyncMeta: dongxi.SyncMeta,
 			},
 		},
 	}
 
-	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, createCommit)
+	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
 	if err != nil {
-		return fmt.Errorf("commit create: %w", err)
-	}
-
-	modifyCommit := map[string]dongxi.CommitItem{
-		areaUUID: {
-			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityArea,
-			P: map[string]any{
-				dongxi.FieldTitle:            flagCreateAreaTitle,
-				dongxi.FieldModificationDate: now,
-			},
-		},
-	}
-
-	resp, err = client.Commit(historyKey, resp.ServerHeadIndex, modifyCommit)
-	if err != nil {
-		return fmt.Errorf("commit modify: %w", err)
+		return fmt.Errorf("commit: %w", err)
 	}
 
 	if flagJSON {
@@ -99,7 +80,7 @@ func runCreateArea(cmd *cobra.Command, args []string) error {
 }
 
 func runEditArea(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -117,8 +98,7 @@ func runEditArea(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("fetch history info: %w", err)
 	}
 
-	now := float64(time.Now().UnixNano()) / 1e9
-	payload := map[string]any{dongxi.FieldModificationDate: now}
+	payload := map[string]any{}
 	changes := []string{}
 
 	if cmd.Flags().Changed("title") {

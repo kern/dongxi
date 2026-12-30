@@ -102,7 +102,7 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 	for i := range s.items {
 		item := &s.items[i]
 		f := item.fields
-		template := firstString(f[dongxi.FieldReminders])
+		template := firstString(f[dongxi.FieldRepeatTemplateIDs])
 		if template == "" || !item.isTaskEntity() {
 			continue
 		}
@@ -145,6 +145,9 @@ func (s *thingsState) upcomingTasks(now time.Time) []scheduledTask {
 		}
 		var repeating, projected bool
 		if rule, ok := item.fields[dongxi.FieldRepeatRule].(map[string]any); ok && sr == 0 {
+			if toBool(item.fields[dongxi.FieldRepeatPaused]) {
+				continue
+			}
 			history := repeats[item.uuid]
 			hasDeadline := toFloat(item.fields[dongxi.FieldDeadline]) > 0
 			if history.openDate > 0 && !hasDeadline {

@@ -52,6 +52,7 @@ const (
 	EntityChecklistItem EntityType = "ChecklistItem3"
 	EntityArea          EntityType = "Area3"
 	EntityTag           EntityType = "Tag4"
+	EntityTombstone     EntityType = "Tombstone2"
 )
 
 // SyncMeta is the xx field required on every committed item.

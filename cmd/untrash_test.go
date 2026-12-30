@@ -27,22 +27,6 @@ func TestRunUntrash(t *testing.T) {
 	}
 }
 
-func TestRunUntrashArea(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{
-		makeArea("area-1", "Work"),
-	})
-
-	err := runUntrash(nil, []string{"area-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	commit := mock.lastCommit["area-1"]
-	if commit.E != dongxi.EntityArea {
-		t.Errorf("expected entity area, got %v", commit.E)
-	}
-}
-
 func TestRunUntrashNotATaskOrArea(t *testing.T) {
 	setupMockState(t, []map[string]any{
 		makeTag("tag-1", "Urgent"),

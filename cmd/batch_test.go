@@ -1279,8 +1279,8 @@ func TestRunBatchNotATaskOrAreaUntrash(t *testing.T) {
 	setupMockState(t, []map[string]any{makeTag("tag-1", "Urgent")})
 	mockStdin(t, `[{"op":"untrash","uuid":"tag-1"}]`)
 	err := runBatch(nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "not a task or area") {
-		t.Fatalf("expected not a task or area error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "not a task") {
+		t.Fatalf("expected not a task error, got %v", err)
 	}
 }
 

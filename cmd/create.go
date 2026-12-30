@@ -139,7 +139,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	_, client, historyKey, err := loadState()
+	_, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -159,6 +159,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		srTS = &midnight
 	} else if scheduledTS != nil {
 		srTS = scheduledTS
+		destination = startDestination(*srTS)
 	}
 
 	taskUUID := newUUID()
@@ -182,23 +183,23 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		dongxi.FieldTodayIndex:         dongxi.DefaultTodayIndex,
 		dongxi.FieldStartBucket:        boolToInt(flagCreateEvening),
 		dongxi.FieldDueOrder:           0,
-		dongxi.FieldChecklistCount:     0,
-		dongxi.FieldChecklistComplete:  false,
-		dongxi.FieldLateTask:           false,
+		dongxi.FieldInstanceCount:      0,
+		dongxi.FieldRepeatPaused:       false,
+		dongxi.FieldLeavesTombstone:    false,
 		dongxi.FieldAreaIDs:            []string{},
 		dongxi.FieldProjectIDs:         []string{},
 		dongxi.FieldTagIDs:             []string{},
 		dongxi.FieldDelegateIDs:        []string{},
 		dongxi.FieldHeadingIDs:         []string{},
-		dongxi.FieldReminders:          []any{},
+		dongxi.FieldRepeatTemplateIDs:  []any{},
 		dongxi.FieldStopDate:           nil,
 		dongxi.FieldDeadline:           nil,
 		dongxi.FieldScheduledDate:      nil,
 		dongxi.FieldTodayIndexRef:      nil,
-		dongxi.FieldAutoTimeOffer:      nil,
+		dongxi.FieldReminderTime:       nil,
 		dongxi.FieldNote:               dongxi.EmptyNote,
 		dongxi.FieldRepeatRule:         nil,
-		dongxi.FieldRepeatPaused:       nil,
+		dongxi.FieldRepeater:           nil,
 		dongxi.FieldRepeatMethodDate:   nil,
 		dongxi.FieldDueDate:            nil,
 		dongxi.FieldLastAlarmInteract:  nil,
@@ -280,7 +281,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 				dongxi.FieldModificationDate: modifyNow,
 				dongxi.FieldIndex:            i,
 				dongxi.FieldStopDate:         nil,
-				dongxi.FieldLateTask:         false,
+				dongxi.FieldLeavesTombstone:  false,
 				dongxi.FieldSyncMeta:         dongxi.SyncMeta,
 			},
 		}

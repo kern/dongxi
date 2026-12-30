@@ -25,6 +25,9 @@ const (
 	CommitKeyPayload = "p" // map: field payload
 )
 
+// FieldDeletedID is the ID of the deleted item on a Tombstone2.
+const FieldDeletedID = "dloid"
+
 // Field keys for Task6 entities.
 const (
 	FieldTitle              = "tt"   // string: task title
@@ -46,21 +49,21 @@ const (
 	FieldDelegateIDs        = "dl"   // []string: delegate, unused; always empty
 	FieldHeadingIDs         = "agr"  // []string: heading UUID this item is under; its project is then on the heading
 	FieldRepeatRule         = "rr"   // map: repeat rule (see RepeatRule below), nil if not repeating
-	FieldRepeatPaused       = "rp"   // any: repeat paused state
-	FieldRepeatMethodDate   = "rmd"  // any: repeat method date
-	FieldTodayIndexRef      = "tir"  // int64: today index reference timestamp (matches sr for today tasks)
-	FieldDueDate            = "dds"  // any: due date state
+	FieldRepeater           = "rp"   // any: newer repeat format; only seen nil
+	FieldRepeatMethodDate   = "rmd"  // any: when the rule moved to the newer format
+	FieldTodayIndexRef      = "tir"  // int64: date that the today index applies to
+	FieldDueDate            = "dds"  // any: when an overdue deadline was dismissed from Today
 	FieldLastAlarmInteract  = "lai"  // any: last alarm interaction
-	FieldInstanceCreatedSrc = "icsd" // any: instance creation source date
-	FieldAutoCompRepeatDate = "acrd" // any: auto-complete repeat date
+	FieldInstanceCreatedSrc = "icsd" // int64: on a repeating template, date from which to create the next copy
+	FieldAutoCompRepeatDate = "acrd" // int64: on a template that repeats after completion, last completion date
 	FieldSyncMeta           = "xx"   // map: sync metadata, always {"sn":{}, "_t":"oo"}
 	FieldStartBucket        = "sb"   // int: 0=Today (morning), 1=This Evening
-	FieldDueOrder           = "do"   // int: due/overdue ordering
-	FieldChecklistCount     = "icc"  // int: total checklist item count
-	FieldChecklistComplete  = "icp"  // bool: whether all checklist items are complete
-	FieldLateTask           = "lt"   // bool: whether task is late/overdue
-	FieldReminders          = "rt"   // []any: includes the source template UUID on generated repeats
-	FieldAutoTimeOffer      = "ato"  // any: auto time offer
+	FieldDueOrder           = "do"   // int: days between start and deadline in older versions; now 0
+	FieldInstanceCount      = "icc"  // int: on a repeating template, copies created so far
+	FieldRepeatPaused       = "icp"  // bool: on a repeating template, whether it is paused
+	FieldLeavesTombstone    = "lt"   // bool: whether deleting the item leaves a tombstone
+	FieldRepeatTemplateIDs  = "rt"   // []string: repeating template that created this to-do
+	FieldReminderTime       = "ato"  // int: reminder, in seconds after midnight on the start date
 )
 
 // Field keys for ChecklistItem3 entities.
@@ -71,13 +74,14 @@ const (
 	// FieldCreationDate is shared (cd)
 	// FieldModificationDate is shared (md)
 	// FieldIndex is shared (ix)
-	// FieldLateTask is shared (lt)
+	// FieldLeavesTombstone is shared (lt)
 	// FieldSyncMeta is shared (xx)
 	FieldTaskIDs = "ts" // []string: parent task UUID(s) this checklist item belongs to
 )
 
 // Field keys for Area3 entities.
-// Uses: FieldTitle (tt), FieldTrashed (tr), FieldIndex (ix), FieldSyncMeta (xx)
+// Uses: FieldTitle (tt), FieldTagIDs (tg), FieldIndex (ix), FieldSyncMeta (xx)
+// Areas have no trash state or modification date.
 
 // Field keys for Tag4 entities.
 // Uses: FieldTitle (tt), FieldIndex (ix), FieldSyncMeta (xx)

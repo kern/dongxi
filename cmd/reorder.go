@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"time"
 
 	"github.com/kern/dongxi/dongxi"
@@ -57,7 +59,7 @@ func runReorder(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("specify exactly one of --top, --bottom, --after, or --before")
 	}
 
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -83,9 +85,11 @@ func runReorder(cmd *cobra.Command, args []string) error {
 	}
 
 	// Collect all sibling tasks to determine index range.
-	// Siblings share the same destination (st) and project (pr).
+	// Siblings share the same destination and parent.
 	itemDest := toInt(item.fields[dongxi.FieldDestination])
 	itemProj := firstString(item.fields[dongxi.FieldProjectIDs])
+	itemHeading := firstString(item.fields[dongxi.FieldHeadingIDs])
+	itemArea := firstString(item.fields[dongxi.FieldAreaIDs])
 	var siblings []replayedItem
 	for _, t := range s.items {
 		if !t.isTaskEntity() {
@@ -102,62 +106,82 @@ func runReorder(cmd *cobra.Command, args []string) error {
 		}
 		if flagReorderToday {
 			// For today reordering, siblings are all tasks in the Today list.
-			if toInt(t.fields[dongxi.FieldDestination]) != int(dongxi.TaskDestinationAnytime) {
+			if toInt(t.fields[dongxi.FieldDestination]) != int(dongxi.TaskDestinationAnytime) ||
+				toFloat(t.fields[dongxi.FieldScheduledDate]) == 0 {
 				continue
 			}
 		} else {
 			if toInt(t.fields[dongxi.FieldDestination]) != itemDest {
 				continue
 			}
-			if firstString(t.fields[dongxi.FieldProjectIDs]) != itemProj {
+			if firstString(t.fields[dongxi.FieldProjectIDs]) != itemProj ||
+				firstString(t.fields[dongxi.FieldHeadingIDs]) != itemHeading ||
+				firstString(t.fields[dongxi.FieldAreaIDs]) != itemArea {
 				continue
 			}
 		}
 		siblings = append(siblings, t)
 	}
 
+	// Items to push down so the moved item fits between its neighbors.
+	shifted := map[string]int{}
 	var newIx int
+	var neighbor *replayedItem
 	switch {
 	case flagReorderTop:
-		minIx := toInt(item.fields[indexField])
-		for _, sib := range siblings {
-			if ix := toInt(sib.fields[indexField]); ix < minIx {
-				minIx = ix
+		newIx = toInt(item.fields[indexField]) - 1000
+		for i := range siblings {
+			if ix := toInt(siblings[i].fields[indexField]) - 1000; ix < newIx {
+				newIx = ix
 			}
 		}
-		newIx = minIx - 1000
 	case flagReorderBottom:
-		maxIx := toInt(item.fields[indexField])
-		for _, sib := range siblings {
-			if ix := toInt(sib.fields[indexField]); ix > maxIx {
-				maxIx = ix
+		newIx = toInt(item.fields[indexField]) + 1000
+		for i := range siblings {
+			if ix := toInt(siblings[i].fields[indexField]) + 1000; ix > newIx {
+				newIx = ix
 			}
 		}
-		newIx = maxIx + 1000
-	case flagReorderAfter != "":
-		ref, err := s.resolveUUID(flagReorderAfter)
-		if err != nil {
-			return fmt.Errorf("resolve --after: %w", err)
+	default:
+		query, flag := flagReorderAfter, "--after"
+		if query == "" {
+			query, flag = flagReorderBefore, "--before"
 		}
-		newIx = toInt(ref.fields[indexField]) + 1
-	case flagReorderBefore != "":
-		ref, err := s.resolveUUID(flagReorderBefore)
+		neighbor, err = s.resolveUUID(query)
 		if err != nil {
-			return fmt.Errorf("resolve --before: %w", err)
+			return fmt.Errorf("resolve %s: %w", flag, err)
 		}
-		newIx = toInt(ref.fields[indexField]) - 1
+		if neighbor.uuid == item.uuid {
+			return fmt.Errorf("cannot place an item next to itself")
+		}
+		newIx = placeNextTo(neighbor, siblings, indexField, flagReorderAfter != "", item.uuid, shifted)
 	}
 
 	now := float64(time.Now().UnixNano()) / 1e9
+	payload := map[string]any{indexField: newIx, dongxi.FieldModificationDate: now}
+	if flagReorderToday {
+		// Today sorts by this date, newest first, before the index.
+		day := item.fields[dongxi.FieldTodayIndexRef]
+		for i := range siblings {
+			ref := siblings[i].fields[dongxi.FieldTodayIndexRef]
+			if flagReorderTop && toFloat(ref) > toFloat(day) || flagReorderBottom && toFloat(ref) < toFloat(day) {
+				day = ref
+			}
+		}
+		if neighbor != nil {
+			day = neighbor.fields[dongxi.FieldTodayIndexRef]
+		}
+		payload[dongxi.FieldTodayIndexRef] = day
+	}
 	commit := map[string]dongxi.CommitItem{
-		item.uuid: {
+		item.uuid: {T: dongxi.ItemTypeModify, E: dongxi.EntityType(item.entity), P: payload},
+	}
+	for uuid, ix := range shifted {
+		commit[uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityType(item.entity),
-			P: map[string]any{
-				indexField:                   newIx,
-				dongxi.FieldModificationDate: now,
-			},
-		},
+			E: dongxi.EntityType(s.byUUID[uuid].entity),
+			P: map[string]any{indexField: ix},
+		}
 	}
 
 	resp, err := client.Commit(historyKey, histInfo.LatestServerIndex, commit)
@@ -181,4 +205,42 @@ func runReorder(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  %s: reordered (ix=%d)\n", title, newIx)
 	fmt.Printf("Server index: %d\n", resp.ServerHeadIndex)
 	return nil
+}
+
+// placeNextTo returns an index directly before or after a neighbor. If there is
+// no room, it records higher indexes for the items that follow.
+func placeNextTo(neighbor *replayedItem, siblings []replayedItem, field string, after bool, moved string, shifted map[string]int) int {
+	list := []replayedItem{}
+	for _, sib := range siblings {
+		sameDay := toFloat(sib.fields[dongxi.FieldTodayIndexRef]) == toFloat(neighbor.fields[dongxi.FieldTodayIndexRef])
+		if sib.uuid != moved && sib.uuid != neighbor.uuid && (field != dongxi.FieldTodayIndex || sameDay) {
+			list = append(list, sib)
+		}
+	}
+	list = append(list, *neighbor)
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := toInt(list[i].fields[field]), toInt(list[j].fields[field])
+		if a != b {
+			return a < b
+		}
+		return list[i].uuid < list[j].uuid
+	})
+
+	pos := slices.IndexFunc(list, func(sib replayedItem) bool { return sib.uuid == neighbor.uuid })
+	if after {
+		pos++
+	}
+	if pos == 0 {
+		return toInt(neighbor.fields[field]) - 1
+	}
+	newIx := toInt(list[pos-1].fields[field]) + 1
+	last := newIx
+	for _, sib := range list[pos:] {
+		if toInt(sib.fields[field]) > last {
+			break
+		}
+		last++
+		shifted[sib.uuid] = last
+	}
+	return newIx
 }

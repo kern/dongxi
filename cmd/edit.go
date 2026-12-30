@@ -9,11 +9,11 @@ import (
 )
 
 var (
-	flagEditTitle        string
-	flagEditNote         string
-	flagEditScheduled    string
-	flagEditDeadline     string
-	flagEditEvening string
+	flagEditTitle     string
+	flagEditNote      string
+	flagEditScheduled string
+	flagEditDeadline  string
+	flagEditEvening   string
 )
 
 var editCmd = &cobra.Command{
@@ -42,7 +42,7 @@ func init() {
 }
 
 func runEdit(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -81,17 +81,14 @@ func runEdit(cmd *cobra.Command, args []string) error {
 
 	if cmd.Flags().Changed("scheduled") {
 		if flagEditScheduled == "" {
-			payload[dongxi.FieldScheduledDate] = nil
-			payload[dongxi.FieldTodayIndexRef] = nil
+			clearStartDate(item, payload)
 			changes = append(changes, "cleared scheduled date")
 		} else {
 			t, err := time.Parse("2006-01-02", flagEditScheduled)
 			if err != nil {
 				return fmt.Errorf("parse --scheduled date %q: %w", flagEditScheduled, err)
 			}
-			ts := t.Unix()
-			payload[dongxi.FieldScheduledDate] = ts
-			payload[dongxi.FieldTodayIndexRef] = ts
+			setStartDate(payload, t.Unix())
 			changes = append(changes, fmt.Sprintf("scheduled -> %s", flagEditScheduled))
 		}
 	}

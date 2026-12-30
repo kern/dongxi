@@ -296,7 +296,9 @@ The cache is automatically invalidated when the history key changes (e.g. after
 rebuilt on the next command.
 
 By default, `dongxi` syncs at most once per minute. Rapid successive commands
-reuse the cached state without hitting the network. You can override this:
+reuse the cached state without hitting the network. Commands that change data
+always sync first, and the next command after a change syncs too. You can
+override this:
 
 - `--sync` forces a fresh sync regardless of the throttle
 - `--skip-sync` uses cached data only (fully offline)
