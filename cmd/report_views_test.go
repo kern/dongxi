@@ -443,3 +443,50 @@ func TestSummaryProjectOpenCountExcludesCancelled(t *testing.T) {
 		t.Fatalf("unexpected project counts: %+v", project)
 	}
 }
+
+func TestProjectViewIncludesVisibleHeadings(t *testing.T) {
+	head := func(id, title string, fields ...func(map[string]any)) map[string]any {
+		record := makeHeading(id, title, "project")
+		payload := record[id].(map[string]any)[dongxi.CommitKeyPayload].(map[string]any)
+		for _, set := range fields {
+			set(payload)
+		}
+		return record
+	}
+	under := func(id string) func(map[string]any) { return with(dongxi.FieldHeadingIDs, []any{id}) }
+
+	setupMockState(t, []map[string]any{
+		makeArea("area", "Area"),
+		makeProject("project", "Project", inArea("area")),
+		head("active", "Active", index(1)),
+		head("empty", "Empty", index(2)),
+		head("logged", "Logged", completed),
+		head("hidden", "Hidden", inTrash),
+		makeTask("active-task", "Active task", under("active")),
+		makeTask("logged-in-active", "Logged in active", under("active"), cancelled, with(dongxi.FieldStopDate, 100.0)),
+		makeTask("logged-in-logged", "Logged in logged", under("logged"), completed),
+		makeTask("logged-tie", "Logged tie", inProject("project"), completed),
+		makeTask("unheaded", "Unheaded", inProject("project")),
+	})
+
+	check := func(flags map[string]string, expected []string) {
+		t.Helper()
+		rows := runRows[[]ItemOutput](t, listCmd, nil, flags)
+		var ids []string
+		for _, row := range rows {
+			ids = append(ids, row.UUID)
+		}
+		checkEqual(t, ids, expected)
+	}
+	check(map[string]string{"project": "project"}, []string{"unheaded", "active", "active-task", "empty"})
+	flags := map[string]string{"project": "project", "filter": "any-status"}
+	check(flags, []string{"unheaded", "active", "active-task", "empty", "logged-in-active", "logged-tie", "logged", "logged-in-logged"})
+	check(map[string]string{"project": "project", "area": "area", "filter": "any-status"},
+		[]string{"unheaded", "active-task", "logged-in-active", "logged-in-logged", "logged-tie"})
+
+	out := runText(t, listCmd, nil, flags)
+	if !strings.Contains(out, "--- Empty ---") || !strings.Contains(out, "--- Logged ---\n  Logged in logged") ||
+		!strings.Contains(out, "5 task(s)") {
+		t.Fatalf("unexpected project text: %s", out)
+	}
+}

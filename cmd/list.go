@@ -229,7 +229,10 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	headingByID := make(map[string]replayedItem)
-	if projectUUID != "" && !showTrashed && !showRepeating {
+	projectView := projectUUID != "" && areaUUID == "" && tagUUID == "" && (filter == "all" || filter == "any-status")
+	if projectView {
+		filtered = projectViewRows(filtered, s.headingsForProject(projectUUID), anyStatus)
+	} else if projectUUID != "" && !showTrashed && !showRepeating {
 		headings := s.headingsForProject(projectUUID)
 		rank := make(map[string]int, len(headings))
 		for i, heading := range headings {
@@ -297,6 +300,7 @@ func runList(cmd *cobra.Command, args []string) error {
 
 	lastHeading := ""
 	printedSomeday := false
+	taskCount := len(filtered)
 	for i, t := range filtered {
 		_, later := repeatDates[t.uuid]
 		if flagListLater && later && i == laterAt {
@@ -308,6 +312,11 @@ func runList(cmd *cobra.Command, args []string) error {
 			}
 			fmt.Println("  --- Someday ---")
 			printedSomeday = true
+		}
+		if projectView && toInt(t.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading) {
+			fmt.Printf("\n  --- %s ---\n", toStr(t.fields[dongxi.FieldTitle]))
+			taskCount--
+			continue
 		}
 		hID := firstString(t.fields[dongxi.FieldHeadingIDs])
 		if heading, ok := headingByID[hID]; ok && hID != lastHeading && dongxi.TaskStatus(toInt(t.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
@@ -332,10 +341,57 @@ func runList(cmd *cobra.Command, args []string) error {
 	if len(filtered) == 0 {
 		fmt.Println("  (no tasks)")
 	} else {
-		fmt.Printf("\n%d task(s)\n", len(filtered))
+		fmt.Printf("\n%d task(s)\n", taskCount)
 	}
 
 	return nil
+}
+
+// projectViewRows groups open and logged rows under their visible headings.
+func projectViewRows(tasks, headings []replayedItem, showLogged bool) []replayedItem {
+	var openHeadings, loggedHeadings []replayedItem
+	openGroups := make(map[string][]replayedItem)
+	loggedGroups := make(map[string][]replayedItem)
+	for _, h := range headings {
+		if toBool(h.fields[dongxi.FieldTrashed]) {
+			continue
+		}
+		if toInt(h.fields[dongxi.FieldStatus]) == int(dongxi.TaskStatusOpen) {
+			openHeadings = append(openHeadings, h)
+			openGroups[h.uuid] = nil
+		} else if showLogged {
+			loggedHeadings = append(loggedHeadings, h)
+			loggedGroups[h.uuid] = nil
+		}
+	}
+	sortByIndex(openHeadings)
+	sortByNewestField(loggedHeadings, dongxi.FieldStopDate)
+
+	for _, task := range tasks {
+		groups := openGroups
+		if toInt(task.fields[dongxi.FieldStatus]) != int(dongxi.TaskStatusOpen) {
+			groups = loggedGroups
+		}
+		heading := firstString(task.fields[dongxi.FieldHeadingIDs])
+		if _, visible := groups[heading]; !visible {
+			heading = ""
+		}
+		groups[heading] = append(groups[heading], task)
+	}
+
+	rows := openGroups[""]
+	for _, h := range openHeadings {
+		rows = append(rows, h)
+		rows = append(rows, openGroups[h.uuid]...)
+	}
+	sortByNewestField(loggedGroups[""], dongxi.FieldStopDate)
+	rows = append(rows, loggedGroups[""]...)
+	for _, h := range loggedHeadings {
+		rows = append(rows, h)
+		sortByNewestField(loggedGroups[h.uuid], dongxi.FieldStopDate)
+		rows = append(rows, loggedGroups[h.uuid]...)
+	}
+	return rows
 }
 
 // resolveListFilter accepts a UUID, UUID prefix, or unique exact title.
