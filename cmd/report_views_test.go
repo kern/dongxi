@@ -225,6 +225,8 @@ func TestSummaryIgnoresUnknownProjectStatus(t *testing.T) {
 func TestCachedInfoAndSync(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	setupMockStateErr(t, os.ErrPermission)
+	setupMockSyncerErr(t, os.ErrPermission)
 	orig := flagSkipSync
 	flagSkipSync = true
 	t.Cleanup(func() { flagSkipSync = orig })
@@ -235,6 +237,9 @@ func TestCachedInfoAndSync(t *testing.T) {
 	if err := dongxi.SaveConfig(&dongxi.Config{Email: "me@example.com"}); err != nil {
 		t.Fatal(err)
 	}
+
+	emptyInfo := runRows[map[string]any](t, infoCmd, nil, nil)
+	checkEqual(t, emptyInfo, map[string]any{"email": "me@example.com", "history_key": "", "cached_items": 0.0, "cached_only": true})
 
 	// A directory in place of the cache file cannot be read.
 	cachePath := filepath.Join(home, ".config", "dongxi", "history.json")
