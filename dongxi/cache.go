@@ -48,20 +48,5 @@ func LoadCache() (*Cache, error) {
 
 // SaveCache writes the cache to disk.
 func SaveCache(c *Cache) error {
-	dir, err := ConfigDir()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
-	}
-	data, err := json.Marshal(c)
-	if err != nil {
-		return fmt.Errorf("marshal cache: %w", err)
-	}
-	path := filepath.Join(dir, "history.json")
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return fmt.Errorf("write cache: %w", err)
-	}
-	return nil
+	return saveJSON("history.json", "cache", "", c)
 }

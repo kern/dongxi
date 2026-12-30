@@ -117,10 +117,13 @@ func (r *mcpRunner) run(ctx context.Context, call cliCall, write bool) (string, 
 	return strings.TrimSpace(string(out)), nil
 }
 
+// osExecutable finds the running executable. Tests replace this.
+var osExecutable = os.Executable
+
 // execSelf runs this executable as a child process. That keeps command output
 // off the protocol stream and gives each call fresh flag values.
 func execSelf(ctx context.Context, call cliCall) ([]byte, error) {
-	exe, err := os.Executable()
+	exe, err := osExecutable()
 	if err != nil {
 		return nil, fmt.Errorf("find dongxi executable: %w", err)
 	}

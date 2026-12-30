@@ -133,13 +133,10 @@ func runExport(cmd *cobra.Command, args []string) error {
 		w = f
 	}
 
-	switch format {
-	case "json":
-		return writeJSON(w, outputs)
-	case "csv":
+	if format == "csv" {
 		return writeCSV(w, outputs)
 	}
-	return nil
+	return writeJSON(w, outputs)
 }
 
 // matchesExportType returns true if the item matches the requested export type.
@@ -200,8 +197,6 @@ func writeJSON(w io.Writer, items []ItemOutput) error {
 
 // writeCSV writes items as CSV with a header row.
 func writeCSV(w io.Writer, items []ItemOutput) error {
-	cw := csv.NewWriter(w)
-
 	header := []string{
 		"uuid", "entity", "type", "title", "status", "destination",
 		"area", "project", "created", "modified", "scheduled", "deadline",
@@ -211,9 +206,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 		"parent_tag_uuid", "parent_tag", "repeat_template_uuid", "repeat_template",
 		"tasks_total", "tasks_completed",
 	}
-	if err := cw.Write(header); err != nil {
-		return err
-	}
+	rows := [][]string{header}
 
 	for _, item := range items {
 		evening := ""
@@ -293,10 +286,7 @@ func writeCSV(w io.Writer, items []ItemOutput) error {
 			tasksTotal,
 			tasksCompleted,
 		}
-		if err := cw.Write(row); err != nil {
-			return err
-		}
+		rows = append(rows, row)
 	}
-	cw.Flush()
-	return cw.Error()
+	return csv.NewWriter(w).WriteAll(rows)
 }
