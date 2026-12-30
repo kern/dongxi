@@ -113,6 +113,9 @@ func runShow(cmd *cobra.Command, args []string) error {
 		if sr := toFloat(f[dongxi.FieldScheduledDate]); sr > 0 {
 			fmt.Fprintf(w, "Scheduled:\t%s\n", time.Unix(int64(sr), 0).UTC().Format("2006-01-02"))
 		}
+		if reminder := reminderTime(f[dongxi.FieldReminderTime]); reminder != "" {
+			fmt.Fprintf(w, "Reminder:\t%s\n", reminder)
+		}
 		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 && dd != float64(dongxi.RepeatEndNever) {
 			fmt.Fprintf(w, "Deadline:\t%s\n", time.Unix(int64(dd), 0).UTC().Format("2006-01-02"))
 		}

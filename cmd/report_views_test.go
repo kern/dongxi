@@ -335,3 +335,25 @@ func TestAreaShowLater(t *testing.T) {
 		t.Fatal("expected --show-later to require an area")
 	}
 }
+
+func TestReminderMetadata(t *testing.T) {
+	setupMockState(t, []map[string]any{
+		makeTask("alarm", "Task", with(dongxi.FieldReminderTime, 72000.0)),
+		makeTask("midnight", "Midnight", with(dongxi.FieldReminderTime, 0.0)),
+		makeTask("invalid", "Invalid", with(dongxi.FieldReminderTime, 86400.0)),
+	})
+	row := runRows[ItemOutput](t, showCmd, []string{"alarm"}, nil)
+	if row.ReminderTime != "20:00" {
+		t.Fatalf("show reminder = %q", row.ReminderTime)
+	}
+	out := runText(t, showCmd, []string{"alarm"}, nil)
+	if !strings.Contains(out, "Reminder:") || !strings.Contains(out, "20:00") {
+		t.Fatalf("missing reminder in %s", out)
+	}
+	rows := runRows[[]ItemOutput](t, exportCmd, nil, nil)
+	got := make(map[string]string)
+	for _, row := range rows {
+		got[row.UUID] = row.ReminderTime
+	}
+	checkEqual(t, got, map[string]string{"alarm": "20:00", "midnight": "00:00", "invalid": ""})
+}

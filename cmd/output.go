@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/kern/dongxi/dongxi"
@@ -29,6 +30,7 @@ type ItemOutput struct {
 	Created            string   `json:"created,omitempty"`
 	Modified           string   `json:"modified,omitempty"`
 	Scheduled          string   `json:"scheduled,omitempty"`
+	ReminderTime       string   `json:"reminder_time,omitempty"`
 	Deadline           string   `json:"deadline,omitempty"`
 	CompletedAt        string   `json:"completed_at,omitempty"`
 	CancelledAt        string   `json:"cancelled_at,omitempty"`
@@ -128,6 +130,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 		if sr := toFloat(f[dongxi.FieldScheduledDate]); sr > 0 {
 			out.Scheduled = time.Unix(int64(sr), 0).UTC().Format("2006-01-02")
 		}
+		out.ReminderTime = reminderTime(f[dongxi.FieldReminderTime])
 		if dd := toFloat(f[dongxi.FieldDeadline]); dd > 0 && dd != float64(dongxi.RepeatEndNever) {
 			out.Deadline = time.Unix(int64(dd), 0).UTC().Format("2006-01-02")
 		}
@@ -297,4 +300,16 @@ type BatchOutput struct {
 	Count       int             `json:"count,omitempty"`
 	Operations  []BatchOpOutput `json:"operations"`
 	ServerIndex int             `json:"server_index,omitempty"`
+}
+
+// reminderTime formats Things’ wall-clock time without a timezone conversion.
+func reminderTime(value any) string {
+	switch value.(type) {
+	case int, int64, float64:
+		seconds := toInt(value)
+		if seconds >= 0 && seconds < 24*60*60 {
+			return fmt.Sprintf("%02d:%02d", seconds/3600, (seconds/60)%60)
+		}
+	}
+	return ""
 }
