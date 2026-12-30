@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="dongxi: a red seal with the characters 东西">
+  <!-- Original artwork, drawn for this project: a seal stamp that reads 东西 (dōngxi, "stuff"). -->
+  <path fill="#C8382B" d="M20 5 62 4 109 6Q122 7 123 20L124 63 122 108Q121 122 108 123L64 124 19 122Q6 121 5 108L4 62 6 19Q7 6 20 5Z"/>
+  <g transform="translate(0 2)" fill="none" stroke="#FFF6E9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 东 -->
+    <path d="M18 36H58M37 22 23 59H59M41 47V101L33 96M28 72 19 89M51 72 60 88"/>
+    <!-- 西 -->
+    <path d="M69 28H111M72 48H108V101H72ZM84 28V58Q84 70 81 76M96 28V68Q96 75 99 76"/>
+  </g>
+</svg>
