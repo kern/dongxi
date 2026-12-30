@@ -315,14 +315,17 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		return toInt(allProjects[i].item.fields[dongxi.FieldIndex]) < toInt(allProjects[j].item.fields[dongxi.FieldIndex])
 	})
 
-	// Count tags.
-	var tags []summaryTag
-	for i := range s.items {
-		item := &s.items[i]
-		if item.entity != string(dongxi.EntityTag) {
-			continue
+	// Report tags in the same order as the Things tag manager.
+	var tagItems []replayedItem
+	for _, item := range s.items {
+		if item.entity == string(dongxi.EntityTag) {
+			tagItems = append(tagItems, item)
 		}
-		overview.TotalTags++
+	}
+	tagItems, _ = sortTagHierarchy(tagItems)
+	overview.TotalTags = len(tagItems)
+	var tags []summaryTag
+	for _, item := range tagItems {
 		title := toStr(item.fields[dongxi.FieldTitle])
 		if title == "" {
 			title = "(untitled)"
