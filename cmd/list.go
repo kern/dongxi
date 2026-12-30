@@ -298,10 +298,11 @@ func runList(cmd *cobra.Command, args []string) error {
 	lastHeading := ""
 	printedSomeday := false
 	for i, t := range filtered {
-		if _, later := repeatDates[t.uuid]; flagListLater && later && i == laterAt {
+		_, later := repeatDates[t.uuid]
+		if flagListLater && later && i == laterAt {
 			fmt.Println("\n  --- Upcoming ---")
 		}
-		if areaView && !printedSomeday && dongxi.TaskDestination(toInt(t.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday {
+		if areaView && !later && !printedSomeday && dongxi.TaskDestination(toInt(t.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday {
 			if i > 0 {
 				fmt.Println()
 			}

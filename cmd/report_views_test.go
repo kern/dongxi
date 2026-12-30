@@ -306,7 +306,7 @@ func TestAreaShowLater(t *testing.T) {
 		makeArea("home", "Home"),
 		makeTask("regular", "Regular", inArea("work"), anytime),
 		makeTask("future", "Future", inArea("work"), anytime, with(dongxi.FieldScheduledDate, utcDay("2026-03-12"))),
-		makeTask("repeat", "Repeat", inArea("work"), anytime, repeats(dongxi.FreqUnitDaily, 1)),
+		makeTask("repeat", "Repeat", inArea("work"), someday, repeats(dongxi.FreqUnitDaily, 1)),
 		makeTask("other", "Other", inArea("home"), anytime, with(dongxi.FieldScheduledDate, utcDay("2026-03-11"))),
 		makeTask("someday", "Someday", inArea("work"), someday),
 	})
