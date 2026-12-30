@@ -216,8 +216,8 @@ func TestItemToOutputTaskWithHeading(t *testing.T) {
 		uuid:   "task-heading",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldType:           float64(dongxi.TaskTypeTask),
-			dongxi.FieldActionGroupIDs: []any{"heading-1"},
+			dongxi.FieldType:       float64(dongxi.TaskTypeTask),
+			dongxi.FieldHeadingIDs: []any{"heading-1"},
 		},
 	}
 	s.byUUID["task-heading"] = item
@@ -238,8 +238,8 @@ func TestItemToOutputTaskWithAgrNotHeading(t *testing.T) {
 		uuid:   "task-agr-task",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldType:           float64(dongxi.TaskTypeTask),
-			dongxi.FieldActionGroupIDs: []any{"task-1"}, // task-1 is a task, not heading
+			dongxi.FieldType:       float64(dongxi.TaskTypeTask),
+			dongxi.FieldHeadingIDs: []any{"task-1"}, // task-1 is a task, not heading
 		},
 	}
 	s.byUUID["task-agr-task"] = item

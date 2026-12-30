@@ -207,11 +207,11 @@ func buildProjectState() *thingsState {
 		}},
 		// Task orphaned via action group pointing into trashed project.
 		{uuid: "t-orphan-agr", entity: string(dongxi.EntityTask), fields: map[string]any{
-			dongxi.FieldTitle:           "Orphaned by AGR",
-			dongxi.FieldType:            float64(dongxi.TaskTypeTask),
-			dongxi.FieldStatus:          float64(dongxi.TaskStatusOpen),
-			dongxi.FieldTrashed:         false,
-			dongxi.FieldActionGroupIDs:  []any{"heading-trashed-proj"},
+			dongxi.FieldTitle:      "Orphaned by AGR",
+			dongxi.FieldType:       float64(dongxi.TaskTypeTask),
+			dongxi.FieldStatus:     float64(dongxi.TaskStatusOpen),
+			dongxi.FieldTrashed:    false,
+			dongxi.FieldHeadingIDs: []any{"heading-trashed-proj"},
 		}},
 		// Task orphaned via direct project being trashed.
 		{uuid: "t-orphan-proj", entity: string(dongxi.EntityTask), fields: map[string]any{
@@ -340,8 +340,8 @@ func TestIsOrphanedByTrashedParentAGRNotFound(t *testing.T) {
 		uuid:   "t-agr-missing",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldActionGroupIDs: []any{"nonexistent-heading"},
-			dongxi.FieldTrashed:        false,
+			dongxi.FieldHeadingIDs: []any{"nonexistent-heading"},
+			dongxi.FieldTrashed:    false,
 		},
 	}
 	if s.isOrphanedByTrashedParent(item) {
@@ -366,8 +366,8 @@ func TestIsOrphanedByTrashedParentAGRHeadingNoProject(t *testing.T) {
 		uuid:   "t-agr-no-proj",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldActionGroupIDs: []any{"heading-no-proj"},
-			dongxi.FieldTrashed:        false,
+			dongxi.FieldHeadingIDs: []any{"heading-no-proj"},
+			dongxi.FieldTrashed:    false,
 		},
 	}
 	if s.isOrphanedByTrashedParent(item) {
@@ -393,8 +393,8 @@ func TestIsOrphanedByTrashedParentAGRProjectNotFound(t *testing.T) {
 		uuid:   "t-agr-missing-proj",
 		entity: string(dongxi.EntityTask),
 		fields: map[string]any{
-			dongxi.FieldActionGroupIDs: []any{"heading-missing-proj"},
-			dongxi.FieldTrashed:        false,
+			dongxi.FieldHeadingIDs: []any{"heading-missing-proj"},
+			dongxi.FieldTrashed:    false,
 		},
 	}
 	if s.isOrphanedByTrashedParent(item) {

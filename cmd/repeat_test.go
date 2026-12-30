@@ -74,8 +74,8 @@ func TestParseRepeatFrequencyMonthly(t *testing.T) {
 	if !ok {
 		t.Fatalf("of[0] = %T, want map[string]any", offsets[0])
 	}
-	if toInt(offset[dongxi.OffsetDay]) != time.Now().Day() {
-		t.Errorf("dy = %v, want %d (today's day)", offset[dongxi.OffsetDay], time.Now().Day())
+	if toInt(offset[dongxi.OffsetDay]) != time.Now().Day()-1 {
+		t.Errorf("dy = %v, want %d (today, from zero)", offset[dongxi.OffsetDay], time.Now().Day()-1)
 	}
 }
 

@@ -360,7 +360,7 @@ func TestRunListProjectGroupedWithHeadings(t *testing.T) {
 		makeHeading("heading-1", "", "proj-1"),
 		makeTask("task-1", "", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}
-			p[dongxi.FieldActionGroupIDs] = []any{"heading-1"}
+			p[dongxi.FieldHeadingIDs] = []any{"heading-1"}
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
 			withToday(p)
 		}),
@@ -408,13 +408,13 @@ func TestRunListProjectGroupedMultipleHeadings(t *testing.T) {
 		}),
 		makeTask("task-2", "Design task", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}
-			p[dongxi.FieldActionGroupIDs] = []any{"heading-1"}
+			p[dongxi.FieldHeadingIDs] = []any{"heading-1"}
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
 			withToday(p)
 		}),
 		makeTask("task-3", "Dev task", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}
-			p[dongxi.FieldActionGroupIDs] = []any{"heading-2"}
+			p[dongxi.FieldHeadingIDs] = []any{"heading-2"}
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
 			withToday(p)
 		}),
@@ -481,7 +481,7 @@ func TestRunListProjectGroupedUnknownHeading(t *testing.T) {
 		makeProject("proj-1", "My Project"),
 		makeTask("task-1", "Unknown heading task", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}
-			p[dongxi.FieldActionGroupIDs] = []any{"unknown-heading"}
+			p[dongxi.FieldHeadingIDs] = []any{"unknown-heading"}
 			p[dongxi.FieldDestination] = float64(dongxi.TaskDestinationAnytime)
 			withToday(p)
 		}),
@@ -645,7 +645,7 @@ func TestReplayHistoryAppliesNotePatches(t *testing.T) {
 			dongxi.CommitKeyType: int(dongxi.ItemTypeModify),
 			dongxi.CommitKeyPayload: map[string]any{
 				dongxi.FieldNote: map[string]any{"ps": []any{
-					map[string]any{"p": 3, "l": 3, "r": "new"},
+					map[string]any{"p": 5, "l": 3, "r": "new"},
 				}},
 			},
 		}},
