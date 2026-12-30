@@ -141,6 +141,19 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		}
 
 		if status == dongxi.TaskStatusOpen {
+			// Overdue: has deadline before today and still open.
+			if dd := taskDeadline(item.fields); dd > 0 {
+				deadlineTime := time.Unix(int64(dd), 0).UTC()
+				if deadlineTime.Before(todayStart) {
+					overview.OverdueCount++
+				}
+			}
+
+			// Count tags.
+			for _, tagID := range toStringSlice(item.fields[dongxi.FieldTagIDs]) {
+				tagCounts[tagID]++
+			}
+
 			switch dest {
 			case dongxi.TaskDestinationInbox:
 				overview.InboxCount++
@@ -200,19 +213,6 @@ func runSummary(cmd *cobra.Command, args []string) error {
 				todayDetails[item.uuid] = todayItem
 			case dongxi.TaskDestinationSomeday:
 				overview.SomedayCount++
-			}
-
-			// Overdue: has deadline before today and still open.
-			if dd := taskDeadline(item.fields); dd > 0 {
-				deadlineTime := time.Unix(int64(dd), 0).UTC()
-				if deadlineTime.Before(todayStart) {
-					overview.OverdueCount++
-				}
-			}
-
-			// Count tags.
-			for _, tagID := range toStringSlice(item.fields[dongxi.FieldTagIDs]) {
-				tagCounts[tagID]++
 			}
 		}
 	}

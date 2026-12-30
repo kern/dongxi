@@ -380,3 +380,15 @@ func TestShowPausedRepeat(t *testing.T) {
 		t.Fatal("checklist completion is not a repeat pause")
 	}
 }
+
+func TestSummaryCountsUnscheduledAnytimeMetadata(t *testing.T) {
+	setNow(t)
+	setupMockState(t, []map[string]any{
+		makeTag("tag", "Tag"),
+		makeTask("anytime", "Unscheduled", anytime, tagged("tag"), with(dongxi.FieldDeadline, utcDay("2026-03-09"))),
+	})
+	summary := runRows[summaryOutput](t, summaryCmd, nil, nil)
+	if summary.Overview.TodayCount != 0 || summary.Overview.OverdueCount != 1 || summary.Tags[0].TaskCount != 1 {
+		t.Fatalf("unexpected counts: overview=%+v tags=%+v", summary.Overview, summary.Tags)
+	}
+}
