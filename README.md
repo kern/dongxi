@@ -60,23 +60,30 @@ echo '[
 ]' | dongxi batch
 ```
 
-### MCP / tool-use integration
+### MCP server
 
-If you're building an agent with tool use (e.g. via the Anthropic API or
-Claude Desktop), you can expose `dongxi` commands as tools. The JSON output
-is already in a format that works well as tool results:
+`dongxi mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io)
+server over stdio. Log in with `dongxi login` first, then register it with your
+client. For Claude Code:
 
 ```sh
-# These all return clean JSON suitable as tool call results:
-dongxi summary --json        # full database snapshot
-dongxi list --filter today --json  # today's tasks
-dongxi show <uuid> --json    # single item detail
-dongxi query --json '...'    # filtered search
+claude mcp add dongxi -- dongxi mcp
 ```
 
-The `summary --json` command is particularly useful as an initial context-loading
-step — it returns areas, projects, tags, inbox, and today view with task counts,
-so an agent can understand the full structure without multiple round-trips.
+For clients configured with JSON:
+
+```json
+{
+  "mcpServers": {
+    "dongxi": { "command": "dongxi", "args": ["mcp"] }
+  }
+}
+```
+
+The server has tools for reading, creating, and editing tasks, projects, areas,
+tags, and checklists. `batch_update` applies many changes in one commit and can
+preview them with `dry_run`. Login, history reset, emptying the trash, tag
+deletion, and file export are only available from the command line.
 
 ## Installation
 
@@ -230,6 +237,7 @@ Supported ops: `complete`, `reopen`, `cancel`, `trash`, `untrash`, `move`,
 | `logbook` | Show completed tasks |
 | `upcoming` | Tasks with a scheduled date, grouped by date |
 | `batch` | Apply multiple operations in one sync |
+| `mcp` | Run an MCP server over stdio |
 | `sync` | Sync with Things Cloud and report changes |
 | `reset` | Reset the Things Cloud history key |
 

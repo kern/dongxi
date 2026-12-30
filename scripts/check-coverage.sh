@@ -38,6 +38,9 @@ EXCLUSIONS=(
   # Panic branch on rand.Read failure — intentionally untestable.
   "cmd/create.go:newUUID"
 
+  # Error path on os.Executable failure. The stdio tests run the rest.
+  "cmd/mcp.go:execSelf"
+
   # Config save after successful server reset — requires real filesystem.
   "cmd/reset.go:runReset"
 
