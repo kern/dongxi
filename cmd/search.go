@@ -23,7 +23,11 @@ func init() {
 }
 
 func runSearch(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	want := scope{kinds: []itemKind{kindActive}}
+	if flagSearchAll {
+		want = scope{}
+	}
+	s, _, _, err := loadScope(want)
 	if err != nil {
 		return err
 	}

@@ -28,9 +28,6 @@ func (m *loginMockClient) Commit(historyKey string, ancestorIndex int, items map
 func (m *loginMockClient) ResetHistory(email string) (*dongxi.ResetResponse, error) {
 	return nil, nil
 }
-func (m *loginMockClient) GetHistoryItems(historyKey string) ([]map[string]any, error) {
-	return nil, nil
-}
 func (m *loginMockClient) Email() string { return "test@test.com" }
 
 // overrideLoginDeps replaces newClientFunc and saveConfigFunc for a test,

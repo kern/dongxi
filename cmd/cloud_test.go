@@ -112,21 +112,16 @@ func TestCloudErrors(t *testing.T) {
 			checkError(t, load(), "fetch history")
 			cloud.fail = ""
 
-			// A directory in place of the cache file cannot be read.
-			if err := os.Mkdir(configFile(t, "history.json"), 0o700); err != nil {
+			// A directory in place of the history file cannot be read.
+			if err := os.Mkdir(configFile(t, historyFile), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			checkError(t, load(), "load cache")
-			if err := os.Remove(configFile(t, "history.json")); err != nil {
+			checkError(t, load(), "read history")
+			if err := os.Remove(configFile(t, historyFile)); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
-
-	if err := os.WriteFile(configFile(t, "history.json"), []byte("{}"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	checkError(t, loaders["sync"](), "write cache")
 
 	setFlag(t, &flagSkipSync)
 	checkError(t, loaders["load"](), "no cached data")

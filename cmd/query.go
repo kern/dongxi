@@ -161,7 +161,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(queryScope())
 	if err != nil {
 		return err
 	}
@@ -471,12 +471,34 @@ func queryMatchesType(item replayedItem, typeFilter string) bool {
 
 // queryItemHasChecklist checks if a task has any checklist items.
 func queryItemHasChecklist(s *thingsState, taskUUID string) bool {
-	for _, item := range s.items {
-		if item.entity == string(dongxi.EntityChecklistItem) {
-			if firstString(item.fields[dongxi.FieldTaskIDs]) == taskUUID {
-				return true
+	if s.hasChecklist == nil {
+		s.hasChecklist = make(map[string]bool)
+		for i := range s.items {
+			if s.items[i].entity == string(dongxi.EntityChecklistItem) {
+				s.hasChecklist[firstString(s.items[i].fields[dongxi.FieldTaskIDs])] = true
 			}
 		}
 	}
-	return false
+	return s.hasChecklist[taskUUID]
+}
+
+// queryScope loads less when the query can only match open items.
+func queryScope() scope {
+	checklists := flagQueryType == "all" || flagQueryType == "checklist"
+	// A checklist item takes these from its to-do, which might be closed.
+	inherits := flagQueryProject != "" || flagQueryArea != "" || flagQueryTag != ""
+	if flagQueryStatus != "open" || flagQueryIncludeTrashed || checklists && inherits {
+		return scope{}
+	}
+	kinds := []itemKind{kindActive}
+	if checklists || flagQueryHasChecklist {
+		kinds = append(kinds, kindOpenChecklist)
+	}
+	if flagQueryHasChecklist {
+		kinds = append(kinds, kindClosedChecklist)
+	}
+	if flagQueryDeadlineView || flagQueryDueSoon {
+		kinds = append(kinds, kindClosedCopy)
+	}
+	return scope{kinds: kinds}
 }

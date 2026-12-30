@@ -17,7 +17,7 @@ var upcomingCmd = &cobra.Command{
 }
 
 func runUpcoming(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(scope{kinds: []itemKind{kindActive, kindClosedCopy}})
 	if err != nil {
 		return err
 	}

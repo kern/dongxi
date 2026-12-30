@@ -3,15 +3,20 @@ package dongxi
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 const (
 	baseURL = "https://cloud.culturedcode.com/version/1"
 )
+
+// requestTimeout keeps a dead connection from blocking other commands forever.
+const requestTimeout = 2 * time.Minute
 
 // Client is an HTTP client for the Things Cloud API.
 type Client struct {
@@ -26,7 +31,7 @@ func NewClient(email, password string) *Client {
 	return &Client{
 		email:    email,
 		password: password,
-		http:     &http.Client{},
+		http:     &http.Client{Timeout: requestTimeout},
 		BaseURL:  baseURL,
 	}
 }
@@ -79,6 +84,9 @@ func (c *Client) do(req *http.Request, out any) error {
 		return fmt.Errorf("read response body: %w", err)
 	}
 
+	if resp.StatusCode == http.StatusConflict {
+		return fmt.Errorf("%w (API error 409)", ErrConflict)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("API error %d: %s", resp.StatusCode, string(data))
 	}
@@ -91,6 +99,9 @@ func (c *Client) do(req *http.Request, out any) error {
 
 	return nil
 }
+
+// ErrConflict means that the history has commits after the given ancestor index.
+var ErrConflict = errors.New("something else changed your Things data at the same time, so this change was not saved: run the command again")
 
 // GetAccount fetches account information for the given email.
 func (c *Client) GetAccount(email string) (*Account, error) {
@@ -122,14 +133,10 @@ func (c *Client) GetHistory(historyKey string) (*HistoryInfo, error) {
 	return &info, nil
 }
 
-// GetHistoryItems fetches all history items, handling pagination automatically.
-func (c *Client) GetHistoryItems(historyKey string) ([]map[string]any, error) {
-	return c.GetHistoryItemsFrom(historyKey, 0)
-}
-
-// GetHistoryItemsFrom fetches history items starting from the given index.
-func (c *Client) GetHistoryItemsFrom(historyKey string, startIndex int) ([]map[string]any, error) {
-	var all []map[string]any
+// GetHistoryItemsFrom fetches commits starting from the given index, handling
+// pagination automatically. The commits are exactly as the server sent them.
+func (c *Client) GetHistoryItemsFrom(historyKey string, startIndex int) ([]json.RawMessage, error) {
+	var all []json.RawMessage
 	start := startIndex
 	for {
 		path := fmt.Sprintf("/history/%s/items?start-index=%d", url.PathEscape(historyKey), start)

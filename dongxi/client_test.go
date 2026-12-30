@@ -113,14 +113,14 @@ func TestGetHistoryItemsPagination(t *testing.T) {
 		resp.CurrentItemIndex = 3
 
 		if startIndex == "0" {
-			resp.Items = []map[string]any{
-				{"task-1": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "First"}}},
-				{"task-2": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Second"}}},
-			}
+			resp.Items = rawItems(
+				map[string]any{"task-1": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "First"}}},
+				map[string]any{"task-2": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Second"}}},
+			)
 		} else if startIndex == "2" {
-			resp.Items = []map[string]any{
-				{"task-3": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Third"}}},
-			}
+			resp.Items = rawItems(
+				map[string]any{"task-3": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Third"}}},
+			)
 		} else {
 			resp.Items = nil
 		}
@@ -132,7 +132,7 @@ func TestGetHistoryItemsPagination(t *testing.T) {
 	client := NewClient("test@example.com", "secret")
 	client.BaseURL = srv.URL + "/version/1"
 
-	items, err := client.GetHistoryItems("hk-123")
+	items, err := client.GetHistoryItemsFrom("hk-123", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestGetHistoryItemsEmpty(t *testing.T) {
 	client := NewClient("test@example.com", "secret")
 	client.BaseURL = srv.URL + "/version/1"
 
-	items, err := client.GetHistoryItems("hk-123")
+	items, err := client.GetHistoryItemsFrom("hk-123", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,9 +427,9 @@ func TestGetHistoryItemsFromStartIndex(t *testing.T) {
 		startIndex := r.URL.Query().Get("start-index")
 		var resp HistoryItems
 		if startIndex == "5" {
-			resp.Items = []map[string]any{
-				{"task-6": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Sixth"}}},
-			}
+			resp.Items = rawItems(
+				map[string]any{"task-6": map[string]any{"t": float64(0), "e": "Task6", "p": map[string]any{"tt": "Sixth"}}},
+			)
 		} else {
 			resp.Items = nil
 		}
@@ -455,7 +455,7 @@ func TestGetHistoryItemsNewRequestError(t *testing.T) {
 	client := NewClient("test@example.com", "secret")
 	client.BaseURL = "http://example.com/\x7f"
 
-	_, err := client.GetHistoryItems("hk-123")
+	_, err := client.GetHistoryItemsFrom("hk-123", 0)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -474,7 +474,7 @@ func TestGetHistoryItemsDoError(t *testing.T) {
 	client := NewClient("test@example.com", "secret")
 	client.BaseURL = srv.URL + "/version/1"
 
-	_, err := client.GetHistoryItems("hk-123")
+	_, err := client.GetHistoryItemsFrom("hk-123", 0)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -544,5 +544,26 @@ func TestNewRequestWithBody(t *testing.T) {
 	data, _ := io.ReadAll(req.Body)
 	if !strings.Contains(string(data), "key") {
 		t.Errorf("body = %q, want to contain 'key'", string(data))
+	}
+}
+
+func rawItems(items ...any) []json.RawMessage {
+	var out []json.RawMessage
+	for _, item := range items {
+		data, _ := json.Marshal(item)
+		out = append(out, data)
+	}
+	return out
+}
+
+func TestCommitConflict(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+	}))
+	defer srv.Close()
+	client := NewClient("test@example.com", "secret")
+	client.BaseURL = srv.URL
+	if _, err := client.Commit("key", 1, nil); !errors.Is(err, ErrConflict) {
+		t.Errorf("error = %v, want ErrConflict", err)
 	}
 }

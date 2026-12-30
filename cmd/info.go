@@ -78,13 +78,13 @@ func printCachedInfo() error {
 	if err != nil {
 		return err
 	}
-	cache, err := dongxi.LoadCache()
+	meta, err := cachedMeta()
 	if err != nil {
 		return err
 	}
 	lastSync := ""
-	if cache.LastSyncUnix > 0 {
-		lastSync = time.Unix(cache.LastSyncUnix, 0).UTC().Format(time.RFC3339)
+	if meta.lastSync > 0 {
+		lastSync = time.Unix(meta.lastSync, 0).UTC().Format(time.RFC3339)
 	}
 	if flagJSON {
 		return printJSON(struct {
@@ -93,12 +93,12 @@ func printCachedInfo() error {
 			CachedItems int    `json:"cached_items"`
 			LastSync    string `json:"last_sync,omitempty"`
 			CachedOnly  bool   `json:"cached_only"`
-		}{Email: cfg.Email, HistoryKey: cache.HistoryKey, CachedItems: cache.ItemCount, LastSync: lastSync, CachedOnly: true})
+		}{Email: cfg.Email, HistoryKey: meta.key, CachedItems: meta.commits, LastSync: lastSync, CachedOnly: true})
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "Account Email:\t%s\n", cfg.Email)
-	fmt.Fprintf(w, "History Key:\t%s\n", cache.HistoryKey)
-	fmt.Fprintf(w, "Cached records:\t%d\n", cache.ItemCount)
+	fmt.Fprintf(w, "History Key:\t%s\n", meta.key)
+	fmt.Fprintf(w, "Cached records:\t%d\n", meta.commits)
 	if lastSync != "" {
 		fmt.Fprintf(w, "Last sync:\t%s\n", lastSync)
 	}

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -46,7 +47,7 @@ func init() {
 }
 
 func runList(cmd *cobra.Command, args []string) error {
-	s, _, _, err := loadState()
+	s, _, _, err := loadScope(listScope())
 	if err != nil {
 		return err
 	}
@@ -412,6 +413,19 @@ func projectViewRows(tasks, headings []replayedItem, showLogged bool) []replayed
 }
 
 // resolveListFilter accepts a UUID, UUID prefix, or unique exact title.
+// listScope loads less when the list only has open items.
+func listScope() scope {
+	switch strings.ToLower(flagListFilter) {
+	case "completed", "cancelled", "any-status", "trash":
+		return scope{}
+	}
+	kinds := []itemKind{kindActive}
+	if flagListLater || strings.EqualFold(flagListFilter, "repeating") {
+		kinds = append(kinds, kindClosedCopy) // For the dates of repeats.
+	}
+	return scope{kinds: kinds}
+}
+
 func (s *thingsState) resolveListFilter(value, kind string) (*replayedItem, error) {
 	if item, err := s.resolveUUID(value); err == nil && queryMatchesType(*item, kind) {
 		return item, nil
@@ -446,9 +460,10 @@ func hasString(v any, target string) bool {
 }
 
 type replayedItem struct {
-	uuid   string
-	entity string
-	fields map[string]any
+	uuid     string
+	entity   string
+	fields   map[string]any
+	position int // Order of creation in the history.
 }
 
 func (item replayedItem) isTaskEntity() bool {
@@ -457,52 +472,87 @@ func (item replayedItem) isTaskEntity() bool {
 
 // replayHistory replays all commits to get the current state of all items.
 func replayHistory(commits []map[string]any) []replayedItem {
-	state := map[string]*replayedItem{}
-	var order []string
-
+	replay := newReplayer()
 	for _, commit := range commits {
-		// Sort the IDs so that output order is the same on every run.
-		for _, uuid := range slices.Sorted(maps.Keys(commit)) {
-			val, ok := commit[uuid].(map[string]any)
-			if !ok {
-				continue
-			}
-			switch dongxi.ItemType(toInt(val[dongxi.CommitKeyType])) {
-			case dongxi.ItemTypeCreate:
-				p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
-				entity, _ := val[dongxi.CommitKeyEntity].(string)
-				if entity == string(dongxi.EntityTombstone) {
-					delete(state, toStr(p[dongxi.FieldDeletedID]))
-				}
-				fields := copyMap(p)
-				if note, ok := fields[dongxi.FieldNote]; ok {
-					fields[dongxi.FieldNote] = replayNote(nil, note)
-				}
-				state[uuid] = &replayedItem{uuid: uuid, entity: entity, fields: fields}
-				order = append(order, uuid)
-			case dongxi.ItemTypeModify:
-				if item, ok := state[uuid]; ok {
-					p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
-					for k, v := range p {
-						if k == dongxi.FieldNote {
-							v = replayNote(item.fields[k], v)
-						}
-						item.fields[k] = v
-					}
-				}
-			case dongxi.ItemTypeDelete:
-				delete(state, uuid)
-			}
-		}
+		replay.apply(commit)
 	}
-
 	var result []replayedItem
-	for _, uuid := range order {
-		if item, ok := state[uuid]; ok {
+	for _, item := range replay.items {
+		if item != nil {
 			result = append(result, *item)
 		}
 	}
+	sortByPosition(result)
 	return result
+}
+
+func sortByPosition(items []replayedItem) {
+	slices.SortFunc(items, func(a, b replayedItem) int { return cmp.Compare(a.position, b.position) })
+}
+
+// replayer applies commits to items.
+type replayer struct {
+	items map[string]*replayedItem        // Items seen so far. A deleted item is nil.
+	find  func(uuid string) *replayedItem // Returns an item from before the first commit, or nil.
+	next  int                             // Position of the next new item.
+}
+
+func newReplayer() *replayer {
+	return &replayer{
+		items: make(map[string]*replayedItem),
+		find:  func(string) *replayedItem { return nil },
+	}
+}
+
+func (r *replayer) item(uuid string) *replayedItem {
+	item, seen := r.items[uuid]
+	if !seen {
+		item = r.find(uuid)
+		if item != nil {
+			r.items[uuid] = item
+		}
+	}
+	return item
+}
+
+func (r *replayer) apply(commit map[string]any) {
+	// Sort the IDs so that output order is the same on every run.
+	for _, uuid := range slices.Sorted(maps.Keys(commit)) {
+		val, ok := commit[uuid].(map[string]any)
+		if !ok {
+			continue
+		}
+		p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
+		switch dongxi.ItemType(toInt(val[dongxi.CommitKeyType])) {
+		case dongxi.ItemTypeCreate:
+			entity, _ := val[dongxi.CommitKeyEntity].(string)
+			if entity == string(dongxi.EntityTombstone) {
+				r.items[toStr(p[dongxi.FieldDeletedID])] = nil
+			}
+			fields := copyMap(p)
+			if note, ok := fields[dongxi.FieldNote]; ok {
+				fields[dongxi.FieldNote] = replayNote(nil, note)
+			}
+			position := r.next
+			if existing := r.item(uuid); existing != nil {
+				position = existing.position
+			} else {
+				r.next++
+			}
+			r.items[uuid] = &replayedItem{uuid: uuid, entity: entity, fields: fields, position: position}
+		case dongxi.ItemTypeModify:
+			if item := r.item(uuid); item != nil {
+				for k, v := range p {
+					if k == dongxi.FieldNote {
+						v = replayNote(item.fields[k], v)
+					}
+					item.fields[k] = v
+				}
+			}
+		case dongxi.ItemTypeDelete:
+			r.items[uuid] = nil
+		}
+	}
 }
 
 // replayNote resolves Things note changes that carry replacement patches

@@ -90,7 +90,7 @@ type clientLoader struct {
 	client CloudClient
 }
 
-func (l clientLoader) LoadState() (*thingsState, CloudClient, string, error) {
-	s, _, key, err := l.StateLoader.LoadState()
+func (l clientLoader) LoadState(want scope) (*thingsState, CloudClient, string, error) {
+	s, _, key, err := l.StateLoader.LoadState(want)
 	return s, l.client, key, err
 }
