@@ -4,7 +4,7 @@ import "github.com/kern/dongxi/dongxi"
 
 // anytimePreview follows the collapsed Anytime view. Areas and projects show
 // the first three to-dos in each section, while unfiled to-dos are shown in full.
-func (s *thingsState) anytimePreview(items []replayedItem) []replayedItem {
+func (s *thingsState) anytimePreview(items []replayedItem, expanded bool) []replayedItem {
 	const previewSize = 3
 	areaTasks := make(map[string][]replayedItem)
 	areaProjects := make(map[string][]replayedItem)
@@ -46,7 +46,7 @@ func (s *thingsState) anytimePreview(items []replayedItem) []replayedItem {
 	for _, area := range areaIDs {
 		tasks := areaTasks[area]
 		sortByIndex(tasks)
-		if area != "" && len(tasks) > previewSize {
+		if !expanded && area != "" && len(tasks) > previewSize {
 			tasks = tasks[:previewSize]
 		}
 		result = append(result, tasks...)
@@ -59,7 +59,7 @@ func (s *thingsState) anytimePreview(items []replayedItem) []replayedItem {
 			}
 			result = append(result, project)
 			sortByIndex(tasks)
-			if len(tasks) > previewSize {
+			if !expanded && len(tasks) > previewSize {
 				tasks = tasks[:previewSize]
 			}
 			result = append(result, tasks...)

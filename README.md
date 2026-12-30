@@ -33,6 +33,9 @@ Cloud directly, so it works on computers without the Things app.
 
 ```console
 $ dongxi list --filter today
+
+# Expand the area and project previews in Anytime
+dongxi list --filter anytime --expand-previews
   Water the plants  [4Yq8sVbT2mKxLw9RzNcPdE]
   Book train tickets  [Hn3kWj7uXa5QfGtB6yMvRs]
 

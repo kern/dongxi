@@ -34,6 +34,15 @@ func TestListAnytimePreview(t *testing.T) {
 	})
 	rows := runRows[[]ItemOutput](t, listCmd, nil, map[string]string{"filter": "anytime"})
 	checkEqual(t, rowUUIDs(rows), []string{"u1", "u2", "u3", "u4", "h1", "h2", "h3", "p1", "t1", "t2", "t3"})
+	rows = runRows[[]ItemOutput](t, listCmd, nil, map[string]string{"filter": "anytime", "expand-previews": "true"})
+	checkEqual(t, rowUUIDs(rows), []string{"u1", "u2", "u3", "u4", "h1", "h2", "h3", "h4", "p1", "t1", "t2", "t3", "t4"})
+
+	invalid := map[string]string{"expand-previews": "true"}
+	defer resetFlags(listCmd, invalid)
+	if err := runWithFlags(t, listCmd, nil, invalid); err == nil {
+		t.Fatal("expected --expand-previews to require the Anytime view")
+	}
+
 }
 
 func TestListArea(t *testing.T) {

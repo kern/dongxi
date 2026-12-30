@@ -14,11 +14,12 @@ import (
 )
 
 var (
-	flagListFilter  string
-	flagListProject string
-	flagListArea    string
-	flagListTag     string
-	flagListLater   bool
+	flagListFilter         string
+	flagListProject        string
+	flagListArea           string
+	flagListTag            string
+	flagListLater          bool
+	flagListExpandPreviews bool
 )
 
 var listCmd = &cobra.Command{
@@ -43,6 +44,7 @@ func init() {
 	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
 	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
 	listCmd.Flags().BoolVar(&flagListLater, "show-later", false, "Reveal Upcoming and Someday in the default area view")
+	listCmd.Flags().BoolVar(&flagListExpandPreviews, "expand-previews", false, "Show all to-dos in Anytime area and project previews")
 	rootCmd.AddCommand(listCmd)
 }
 
@@ -136,6 +138,10 @@ func runList(cmd *cobra.Command, args []string) error {
 		tagScope = s.tagScope(tagUUID)
 	}
 
+	if flagListExpandPreviews && (filter != "anytime" || projectUUID != "") {
+		return fmt.Errorf("--expand-previews requires --filter anytime without --project")
+	}
+
 	// Filter.
 	sidebarList = sidebarList && projectUUID == ""
 	anytimePreview := sidebarList && *destFilter == int(dongxi.TaskDestinationAnytime)
@@ -220,7 +226,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	} else if showToday {
 		s.sortToday(filtered)
 	} else if anytimePreview {
-		filtered = s.anytimePreview(filtered)
+		filtered = s.anytimePreview(filtered, flagListExpandPreviews)
 	} else if areaView {
 		s.sortSidebarList(filtered)
 		sortSomedayLast(filtered)
