@@ -72,7 +72,7 @@ func runRepeat(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if item.entity != string(dongxi.EntityTask) {
+	if !item.isTaskEntity() {
 		return fmt.Errorf("%s is not a task", args[0])
 	}
 
@@ -97,7 +97,7 @@ func runRepeat(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		item.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(item.entity),
 			P: payload,
 		},
 	}

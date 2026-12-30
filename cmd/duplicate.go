@@ -25,7 +25,7 @@ func runDuplicate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if item.entity != string(dongxi.EntityTask) {
+	if !item.isTaskEntity() {
 		return fmt.Errorf("%s is a %s, not a task", args[0], item.entity)
 	}
 
@@ -47,7 +47,7 @@ func runDuplicate(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		dupUUID: {
 			T: dongxi.ItemTypeCreate,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(item.entity),
 			P: createPayload,
 		},
 	}

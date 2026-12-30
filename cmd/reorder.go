@@ -67,6 +67,10 @@ func runReorder(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if !item.isTaskEntity() {
+		return fmt.Errorf("%s is a %s, not a task", args[0], item.entity)
+	}
+
 	histInfo, err := client.GetHistory(historyKey)
 	if err != nil {
 		return fmt.Errorf("fetch history info: %w", err)
@@ -84,7 +88,7 @@ func runReorder(cmd *cobra.Command, args []string) error {
 	itemProj := firstString(item.fields[dongxi.FieldProjectIDs])
 	var siblings []replayedItem
 	for _, t := range s.items {
-		if t.entity != string(dongxi.EntityTask) {
+		if !t.isTaskEntity() {
 			continue
 		}
 		if toInt(t.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
@@ -148,7 +152,7 @@ func runReorder(cmd *cobra.Command, args []string) error {
 	commit := map[string]dongxi.CommitItem{
 		item.uuid: {
 			T: dongxi.ItemTypeModify,
-			E: dongxi.EntityTask,
+			E: dongxi.EntityType(item.entity),
 			P: map[string]any{
 				indexField:                   newIx,
 				dongxi.FieldModificationDate: now,

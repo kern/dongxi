@@ -34,7 +34,7 @@ func runUntrash(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		if item.entity != string(dongxi.EntityTask) && item.entity != string(dongxi.EntityArea) {
+		if !item.isTaskEntity() && item.entity != string(dongxi.EntityArea) {
 			return fmt.Errorf("%s is a %s, not a task or area", query, item.entity)
 		}
 		commit[item.uuid] = dongxi.CommitItem{
