@@ -135,6 +135,9 @@ dongxi list --filter today
 
 # View a specific project's tasks (grouped by heading)
 dongxi list --project "My Project"
+
+# Reveal an area’s upcoming items, including projected repeats
+dongxi list --area "My Area" --show-later
 ```
 
 ### 3. Create and edit
