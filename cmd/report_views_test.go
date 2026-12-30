@@ -510,3 +510,22 @@ func TestTrashUsesThingsUntitledLabels(t *testing.T) {
 		t.Fatalf("unexpected Trash text: %s", out)
 	}
 }
+
+func TestLogbookHidesTasksInLoggedProjects(t *testing.T) {
+	setupMockState(t, []map[string]any{
+		makeProject("closed", "Logged project", completed),
+		makeProject("active", "Active project"),
+		makeHeading("heading", "Heading", "closed"),
+		makeTask("direct", "Direct child", inProject("closed"), completed),
+		makeTask("nested", "Heading child", with(dongxi.FieldHeadingIDs, []any{"heading"}), completed),
+		makeTask("visible", "Visible child", inProject("active"), completed),
+	})
+	rows := runRows[[]ItemOutput](t, logbookCmd, nil, nil)
+	if len(rows) != 2 || rows[0].UUID != "closed" || rows[1].UUID != "visible" {
+		t.Fatalf("unexpected visible logbook: %+v", rows)
+	}
+	rows = runRows[[]ItemOutput](t, logbookCmd, nil, map[string]string{"include-project-tasks": "true"})
+	if len(rows) != 4 {
+		t.Fatalf("unexpected expanded logbook: %+v", rows)
+	}
+}

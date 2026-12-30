@@ -13,6 +13,7 @@ var flagLogbookLimit int
 var flagLogbookGroup string
 var flagLogbookAfter string
 var flagLogbookBefore string
+var flagLogbookProjectTasks bool
 
 type closureCount struct {
 	Group     string `json:"group"`
@@ -31,6 +32,7 @@ func init() {
 	logbookCmd.Flags().StringVar(&flagLogbookGroup, "group-by", "", "Count to-dos by closure year or area: year, area")
 	logbookCmd.Flags().StringVar(&flagLogbookAfter, "closed-after", "", "Closed on or after local date, inclusive (YYYY-MM-DD)")
 	logbookCmd.Flags().StringVar(&flagLogbookBefore, "closed-before", "", "Closed before local date, exclusive (YYYY-MM-DD)")
+	logbookCmd.Flags().BoolVar(&flagLogbookProjectTasks, "include-project-tasks", false, "Include individual to-dos from logged projects")
 }
 
 // logbookScope counts to-dos in the index if only totals are shown. Otherwise it
@@ -40,6 +42,9 @@ func logbookScope(after, before time.Time) scope {
 		return scope{partial: true, groups: byParentAndDate}
 	}
 	closed := closedTodos.and("trashed = 0 and status in (2, 3)").and(notOrphaned)
+	if !flagLogbookProjectTasks {
+		closed = closed.and(notInLoggedProject)
+	}
 	if !after.IsZero() {
 		closed = closed.and("stopped >= ?", after.Unix())
 	}
@@ -137,6 +142,12 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 			}
 			counts[group] = count
 			return
+		}
+		if !flagLogbookProjectTasks {
+			if project := s.projects[s.parentProjectID(item)]; project != nil &&
+				toInt(project.fields[dongxi.FieldStatus]) != int(dongxi.TaskStatusOpen) {
+				return
+			}
 		}
 		tasks = append(tasks, completedTask{title: title, uuid: item.uuid, completedAt: sp})
 	})

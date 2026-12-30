@@ -297,6 +297,7 @@ These work with every command:
 - `list --filter repeating` shows templates and active copies in Things’ Repeating order. `query --repeating` lists active repeat templates. Use `--no-area`, `--no-project`, or `--no-tags` for unassigned to-dos. A project’s area counts as the to-do’s area. `query --tag` and `list --tag` include nested and inherited tags. `query --has-tags` and `--no-tags` check direct assignments.
 - `query --overdue` selects open to-dos due before today. `query --due-soon` selects open to-dos due today or in the next seven days, including projected repeats. Use `query --deadline-view` for all open to-dos with deadlines in date order. Scheduled and deadline ranges are independent.
 - Date ranges include the date supplied to `--*-after` and exclude the date supplied to `--*-before`. Closure date bounds use local time.
+- `logbook` shows logged projects as single rows. Add `--include-project-tasks` to include their individual to-dos in the list.
 - `logbook --group-by year` or `--group-by area` reports completed and cancelled to-do counts separately. Both accept `--closed-after` and `--closed-before`.
 - `tags` counts directly tagged to-dos by status. `tags --items` includes the underlying rows. `task_count` is the open, untrashed count.
 - `summary --json` exposes both `someday_count` for open to-dos with the Someday destination and `someday_view_count` for visible Someday rows, including projects.

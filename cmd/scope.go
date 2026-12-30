@@ -68,6 +68,11 @@ const (
 		and heading not in (select uuid from items where kind = 0 and project in
 			(select uuid from items where kind = 0 and trashed = 1))`
 
+	// Logged projects represent their child to-dos in the top-level Logbook.
+	notInLoggedProject = `project not in (select uuid from items where kind = 0 and type = 1 and status in (2, 3))
+		and heading not in (select uuid from items where kind = 0 and type = 2 and project in
+			(select uuid from items where kind = 0 and type = 1 and status in (2, 3)))`
+
 	namedProjects = "select uuid from items where kind = 0 and type = 1 and names(?, uuid, fields ->> '$.tt')"
 	namedAreas    = "select uuid from items where kind = 0 and entity = 'Area3' and names(?, uuid, fields ->> '$.tt')"
 
