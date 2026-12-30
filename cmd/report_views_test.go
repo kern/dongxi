@@ -409,3 +409,23 @@ func TestQueryTagMatchesNestedAndInheritedAssignments(t *testing.T) {
 		t.Fatalf("unexpected tag view: %+v", taggedTasks)
 	}
 }
+
+func TestSummaryResolvesAreaThroughHeading(t *testing.T) {
+	setNow(t)
+	setupMockState(t, []map[string]any{
+		makeArea("area", "Area"),
+		makeProject("project", "Project", inArea("area")),
+		makeHeading("heading", "Heading", "project"),
+		makeTask("task", "Task", anytime, with(
+			dongxi.FieldHeadingIDs, []any{"heading"},
+			dongxi.FieldScheduledDate, utcDay("2026-03-10"),
+		)),
+	})
+	got := runRows[summaryOutput](t, summaryCmd, nil, nil)
+	if len(got.Today) != 1 || got.Today[0].Area != "Area" || got.Today[0].Project != "Project" {
+		t.Fatalf("unexpected Today rows: %+v", got.Today)
+	}
+	if len(got.Areas) != 1 || got.Areas[0].OpenTaskCount != 1 {
+		t.Fatalf("unexpected area totals: %+v", got.Areas)
+	}
+}

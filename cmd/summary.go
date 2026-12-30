@@ -187,19 +187,8 @@ func runSummary(cmd *cobra.Command, args []string) error {
 					Title:   title,
 					Evening: evening,
 				}
-				// Resolve area (direct or inherited from project).
-				areaUUID := firstString(item.fields[dongxi.FieldAreaIDs])
-				if projUUID := firstString(item.fields[dongxi.FieldProjectIDs]); projUUID != "" {
-					todayItem.Project = s.projectTitle(projUUID)
-					if proj, ok := s.projects[projUUID]; ok {
-						if areaUUID == "" {
-							areaUUID = firstString(proj.fields[dongxi.FieldAreaIDs])
-						}
-					}
-				}
-				if areaUUID != "" {
-					todayItem.Area = s.areaTitle(areaUUID)
-				}
+				todayItem.Project = s.projectTitle(s.parentProjectID(item))
+				todayItem.Area = s.areaTitle(s.itemAreaID(item))
 				if tg := toStringSlice(item.fields[dongxi.FieldTagIDs]); len(tg) > 0 {
 					var tagNames []string
 					for _, tagID := range tg {
@@ -362,15 +351,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		if dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus])) != dongxi.TaskStatusOpen {
 			continue
 		}
-		areaID := firstString(item.fields[dongxi.FieldAreaIDs])
-		if areaID == "" {
-			// Inherit from project.
-			if projUUID := firstString(item.fields[dongxi.FieldProjectIDs]); projUUID != "" {
-				if proj, ok := s.projects[projUUID]; ok {
-					areaID = firstString(proj.fields[dongxi.FieldAreaIDs])
-				}
-			}
-		}
+		areaID := s.itemAreaID(item)
 		if areaID != "" {
 			areaOpenTasks[areaID]++
 		}
