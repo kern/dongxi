@@ -105,7 +105,7 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 
 		title := toStr(item.fields[dongxi.FieldTitle])
 		if title == "" {
-			title = "(untitled)"
+			title = untitledItemTitle(*item)
 		}
 		sp := toFloat(item.fields[dongxi.FieldStopDate])
 		date := time.Unix(int64(sp), 0).Local()
@@ -187,7 +187,9 @@ func runLogbook(cmd *cobra.Command, args []string) error {
 		for _, t := range tasks {
 			item := s.byUUID[t.uuid]
 			if item != nil {
-				out = append(out, s.itemToOutput(item))
+				row := s.itemToOutput(item)
+				row.Title = t.title
+				out = append(out, row)
 			}
 		}
 		return printJSON(out)

@@ -290,7 +290,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		for _, t := range filtered {
 			item := s.itemToOutput(&t)
 			if showTrashed && item.Title == "" {
-				item.Title = untitledTrashRow(t)
+				item.Title = untitledItemTitle(t)
 			}
 			if date := repeatDates[t.uuid]; date.projected {
 				item = projectedUpcomingItem(item, date)
@@ -334,7 +334,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		if title == "" {
 			title = "(untitled)"
 			if showTrashed {
-				title = untitledTrashRow(t)
+				title = untitledItemTitle(t)
 			}
 		}
 		if date := repeatDates[t.uuid]; date.projected || (flagListLater && date.item != nil) {
@@ -358,7 +358,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func untitledTrashRow(item replayedItem) string {
+func untitledItemTitle(item replayedItem) string {
 	if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject) {
 		return "New Project"
 	}

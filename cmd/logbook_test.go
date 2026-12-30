@@ -246,8 +246,8 @@ func TestRunLogbookUntitledTask(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.ReadFrom(r)
-	if !bytes.Contains(buf.Bytes(), []byte("(untitled)")) {
-		t.Error("expected (untitled) for task with empty title in logbook")
+	if !bytes.Contains(buf.Bytes(), []byte("New To-Do")) {
+		t.Error("expected New To-Do for task with empty title in logbook")
 	}
 }
 
