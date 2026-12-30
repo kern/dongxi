@@ -183,7 +183,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		if showRepeating && t.fields[dongxi.FieldRepeatRule] == nil && s.repeatTemplate(&t) == nil {
 			continue
 		}
-		if areaView && (s.parentProjectID(&t) != "" || t.fields[dongxi.FieldRepeatRule] != nil) {
+		if areaView && (s.isInProjectInSameArea(&t) || t.fields[dongxi.FieldRepeatRule] != nil) {
 			continue
 		}
 		if areaView && !flagListLater &&
@@ -270,7 +270,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		var later []replayedItem
 		for _, date := range s.upcomingTasks(now) {
 			item := date.item
-			if s.itemAreaID(item) != areaUUID || s.parentProjectID(item) != "" ||
+			if s.itemAreaID(item) != areaUUID || s.isInProjectInSameArea(item) ||
 				(!date.repeating && !date.projected && toFloat(item.fields[dongxi.FieldScheduledDate]) == 0) ||
 				(tagScope != nil && !s.matchesTagView(item, tagScope)) {
 				continue

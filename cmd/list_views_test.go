@@ -40,14 +40,17 @@ func TestListArea(t *testing.T) {
 	setNow(t)
 	setupMockState(t, []map[string]any{
 		makeArea("home", "Home"),
+		makeArea("other", "Other"),
 		makeTask("later", "Later", someday, inArea("home")),
 		makeTask("task", "Task", anytime, inArea("home")),
 		makeProject("project", "Project", inArea("home")),
 		makeTask("step", "Step", anytime, inProject("project")),
+		makeProject("other-project", "Other project", inArea("other")),
+		makeTask("cross-area", "Cross-area task", anytime, inArea("home"), inProject("other-project"), index(5)),
 		makeTask("template", "Repeats", someday, inArea("home"), repeats(dongxi.FreqUnitDaily, 1), with(dongxi.FieldRepeatPaused, true)),
 	})
 	out := runText(t, listCmd, nil, map[string]string{"area": "Home", "show-later": "true"})
-	checkEqual(t, out, "  Project  [project]\n  Task  [task]\n\n  --- Someday ---\n  Later  [later]\n\n3 task(s)\n")
+	checkEqual(t, out, "  Project  [project]\n  Task  [task]\n  Cross-area task  [cross-area]\n\n  --- Someday ---\n  Later  [later]\n\n4 task(s)\n")
 }
 
 func TestListClosedProjectTasks(t *testing.T) {

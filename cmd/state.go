@@ -205,6 +205,13 @@ func (s *thingsState) itemAreaID(item *replayedItem) string {
 	return ""
 }
 
+// isInProjectInSameArea reports whether the area already displays the item
+// through its project. A direct assignment to another area takes precedence.
+func (s *thingsState) isInProjectInSameArea(item *replayedItem) bool {
+	project := s.projects[s.parentProjectID(item)]
+	return project != nil && s.itemAreaID(project) == s.itemAreaID(item)
+}
+
 func taskDeadline(fields map[string]any) float64 {
 	deadline := toFloat(fields[dongxi.FieldDeadline])
 	if deadline == float64(dongxi.RepeatEndNever) {
