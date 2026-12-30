@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -351,8 +353,9 @@ func replayHistory(commits []map[string]any) []replayedItem {
 	var order []string
 
 	for _, commit := range commits {
-		for uuid, rawVal := range commit {
-			val, ok := rawVal.(map[string]any)
+		// Sort the IDs so that output order is the same on every run.
+		for _, uuid := range slices.Sorted(maps.Keys(commit)) {
+			val, ok := commit[uuid].(map[string]any)
 			if !ok {
 				continue
 			}

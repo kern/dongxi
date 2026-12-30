@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -192,6 +193,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 	// Accumulate operations per UUID.
 	accums := map[string]*batchAccum{}
+	var ordered []*batchAccum // In the order given.
 	getAccum := func(uuid string, entity dongxi.EntityType) *batchAccum {
 		a, ok := accums[uuid]
 		if !ok {
@@ -201,6 +203,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 				payload: map[string]any{dongxi.FieldModificationDate: now},
 			}
 			accums[uuid] = a
+			ordered = append(ordered, a)
 		}
 		return a
 	}
@@ -491,21 +494,11 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		}
 		currentTags := toStringSlice(s.byUUID[uuid].fields[dongxi.FieldTagIDs])
 
-		// Build tag set.
-		tagSet := map[string]bool{}
-		for _, t := range currentTags {
-			tagSet[t] = true
-		}
-		for _, t := range a.tagsToAdd {
-			tagSet[t] = true
-		}
-		for _, t := range a.tagsToRemove {
-			delete(tagSet, t)
-		}
-
-		var finalTags []string
-		for t := range tagSet {
-			finalTags = append(finalTags, t)
+		finalTags := []string{}
+		for _, t := range append(currentTags, a.tagsToAdd...) {
+			if !slices.Contains(finalTags, t) && !slices.Contains(a.tagsToRemove, t) {
+				finalTags = append(finalTags, t)
+			}
 		}
 		a.payload[dongxi.FieldTagIDs] = finalTags
 	}
@@ -514,7 +507,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 	if flagBatchDryRun {
 		if flagJSON {
 			var ops []BatchOpOutput
-			for _, a := range accums {
+			for _, a := range ordered {
 				ops = append(ops, BatchOpOutput{
 					UUID:         a.uuid,
 					Descriptions: a.descriptions,
@@ -525,7 +518,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		}
 
 		fmt.Printf("Dry run: %d item(s) would be modified\n\n", len(accums))
-		for _, a := range accums {
+		for _, a := range ordered {
 			for _, d := range a.descriptions {
 				fmt.Printf("  %s\n", d)
 			}
@@ -550,7 +543,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 	if flagJSON {
 		var ops []BatchOpOutput
-		for _, a := range accums {
+		for _, a := range ordered {
 			ops = append(ops, BatchOpOutput{
 				UUID:         a.uuid,
 				Descriptions: a.descriptions,
@@ -563,7 +556,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		})
 	}
 
-	for _, a := range accums {
+	for _, a := range ordered {
 		for _, d := range a.descriptions {
 			fmt.Printf("  %s\n", d)
 		}
