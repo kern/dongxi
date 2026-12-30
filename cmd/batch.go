@@ -62,7 +62,7 @@ OPERATIONS
              Fields: uuid, area?, project?, heading?, destination?
              At least one of area/project/heading/destination is required.
              Set area, project, or heading to "" to clear it.
-             Destination must be "inbox", "today", or "someday".
+             Destination must be "inbox", "today", "anytime", or "someday".
 
   tag        Add a tag to a task.
              Fields: uuid, tag (the tag's UUID)
@@ -325,7 +325,13 @@ func runBatch(cmd *cobra.Command, args []string) error {
 					a.payload[dongxi.FieldScheduledDate] = nil
 					a.payload[dongxi.FieldTodayIndexRef] = nil
 					changes = append(changes, "destination -> inbox")
-				case "today", "anytime":
+				case "anytime":
+					a.payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
+					a.payload[dongxi.FieldScheduledDate] = nil
+					a.payload[dongxi.FieldTodayIndexRef] = nil
+					a.payload[dongxi.FieldStartBucket] = 0
+					changes = append(changes, "destination -> anytime")
+				case "today":
 					a.payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
 					t := time.Now()
 					midnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix()

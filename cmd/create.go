@@ -44,7 +44,7 @@ Examples:
 
 func init() {
 	createCmd.Flags().StringVarP(&flagCreateTitle, "title", "t", "", "Title (required)")
-	createCmd.Flags().StringVarP(&flagCreateDestination, "destination", "d", "inbox", "Destination: today, inbox, or someday")
+	createCmd.Flags().StringVarP(&flagCreateDestination, "destination", "d", "inbox", "Destination: inbox, today, anytime, or someday")
 	createCmd.Flags().StringVarP(&flagCreateNote, "note", "n", "", "Note")
 	createCmd.Flags().StringVar(&flagCreateChecklist, "checklist", "", "Comma-separated checklist items")
 	createCmd.Flags().StringVar(&flagCreateScheduled, "scheduled", "", "Scheduled date (YYYY-MM-DD)")
@@ -87,7 +87,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	case "someday":
 		destination = dongxi.TaskDestinationSomeday
 	default:
-		return fmt.Errorf("unknown destination %q: must be today, inbox, or someday", flagCreateDestination)
+		return fmt.Errorf("unknown destination %q: must be inbox, today, anytime, or someday", flagCreateDestination)
 	}
 
 	// Parse optional dates.
@@ -147,7 +147,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 
 	// For "today" destination, sr = UTC midnight of today.
 	var srTS *int64
-	if destination == dongxi.TaskDestinationAnytime {
+	if strings.EqualFold(flagCreateDestination, "today") {
 		t := time.Now()
 		midnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix()
 		srTS = &midnight
