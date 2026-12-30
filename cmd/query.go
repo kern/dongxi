@@ -71,7 +71,7 @@ func init() {
 	queryCmd.Flags().StringVar(&flagQueryDestination, "destination", "any", "Destination: inbox, today, evening, someday, any")
 	queryCmd.Flags().StringVar(&flagQueryArea, "area", "", "Filter by area UUID or exact title")
 	queryCmd.Flags().StringVar(&flagQueryProject, "project", "", "Filter by project UUID or exact title")
-	queryCmd.Flags().StringVar(&flagQueryTag, "tag", "", "Filter by directly assigned tag UUID or exact title")
+	queryCmd.Flags().StringVar(&flagQueryTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
 	queryCmd.Flags().StringVar(&flagQueryScheduledBefore, "scheduled-before", "", "Scheduled before date, exclusive (YYYY-MM-DD)")
 	queryCmd.Flags().StringVar(&flagQueryScheduledAfter, "scheduled-after", "", "Scheduled on or after date, inclusive (YYYY-MM-DD)")
 	queryCmd.Flags().StringVar(&flagQueryDeadlineBefore, "deadline-before", "", "Deadline before date, exclusive (YYYY-MM-DD)")
@@ -188,6 +188,11 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("tags do not support project, area, completed, or cancelled filters")
 	}
 
+	var tagScope map[string]bool
+	if tagID != "" {
+		tagScope = s.tagScope(tagID)
+	}
+
 	deadlineView := flagQueryDeadlineView || flagQueryDueSoon || flagQueryOverdue
 	projected := make(map[string]scheduledTask)
 	if flagQueryDeadlineView || flagQueryDueSoon {
@@ -283,8 +288,8 @@ items:
 		}
 
 		// Tag filter.
-		if tagID != "" {
-			if !hasString(item.fields[dongxi.FieldTagIDs], tagID) {
+		if tagScope != nil {
+			if !s.matchesTagView(&item, tagScope) {
 				continue
 			}
 		}
@@ -390,6 +395,8 @@ items:
 		})
 	} else if flagQueryDestination == "today" || flagQueryDestination == "evening" {
 		s.sortToday(filtered)
+	} else if tagScope != nil && flagQueryStatus == "open" {
+		sortByIndex(filtered)
 	}
 
 	// JSON output.

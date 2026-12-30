@@ -392,3 +392,20 @@ func TestSummaryCountsUnscheduledAnytimeMetadata(t *testing.T) {
 		t.Fatalf("unexpected counts: overview=%+v tags=%+v", summary.Overview, summary.Tags)
 	}
 }
+
+func TestQueryTagMatchesNestedAndInheritedAssignments(t *testing.T) {
+	child := makeTag("child", "Child")
+	child["child"].(map[string]any)[dongxi.CommitKeyPayload].(map[string]any)[dongxi.FieldParentTagIDs] = []any{"parent"}
+	setupMockState(t, []map[string]any{
+		makeTag("parent", "Parent"),
+		child,
+		makeProject("project", "Project", tagged("child")),
+		makeTask("second", "Second", tagged("child"), index(2)),
+		makeTask("first", "First", inProject("project"), index(1)),
+		makeTask("unrelated", "Unrelated"),
+	})
+	taggedTasks := runRows[[]ItemOutput](t, queryCmd, nil, map[string]string{"tag": "Parent", "type": "task"})
+	if len(taggedTasks) != 2 || taggedTasks[0].UUID != "first" || taggedTasks[1].UUID != "second" {
+		t.Fatalf("unexpected tag view: %+v", taggedTasks)
+	}
+}
