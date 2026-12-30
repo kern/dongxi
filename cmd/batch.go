@@ -178,7 +178,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -268,8 +268,8 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			a.descriptions = append(a.descriptions, fmt.Sprintf("trash %q", title))
 
 		case "untrash":
-			if !item.isTaskEntity() && item.entity != string(dongxi.EntityArea) {
-				return fmt.Errorf("operation %d: %s is not a task or area", i, op.UUID)
+			if !item.isTaskEntity() {
+				return fmt.Errorf("operation %d: %s is not a task", i, op.UUID)
 			}
 			a := getAccum(item.uuid, dongxi.EntityType(item.entity))
 			a.payload[dongxi.FieldTrashed] = false
@@ -430,17 +430,14 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 			if op.Scheduled != nil {
 				if *op.Scheduled == "" {
-					a.payload[dongxi.FieldScheduledDate] = nil
-					a.payload[dongxi.FieldTodayIndexRef] = nil
+					clearStartDate(item, a.payload)
 					changes = append(changes, "clear scheduled")
 				} else {
 					t, err := time.Parse("2006-01-02", *op.Scheduled)
 					if err != nil {
 						return fmt.Errorf("operation %d: parse scheduled date %q: %w", i, *op.Scheduled, err)
 					}
-					ts := t.Unix()
-					a.payload[dongxi.FieldScheduledDate] = ts
-					a.payload[dongxi.FieldTodayIndexRef] = ts
+					setStartDate(a.payload, t.Unix())
 					changes = append(changes, fmt.Sprintf("scheduled -> %s", *op.Scheduled))
 				}
 			}

@@ -127,13 +127,10 @@ func TestRunCreateArea(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify two commits happened (create + modify), mock index starts at 42
-	// and increments per commit, so after two commits it should be 44.
-	if mock.historyIndex != 44 {
-		t.Errorf("expected 2 commits (index 44), got index %d", mock.historyIndex)
+	if mock.historyIndex != 43 {
+		t.Errorf("expected 1 commit (index 43), got index %d", mock.historyIndex)
 	}
 
-	// The last commit should be the modify with the title set.
 	for _, item := range mock.lastCommit {
 		if item.P[dongxi.FieldTitle] != "Personal" {
 			t.Errorf("expected title 'Personal', got %v", item.P[dongxi.FieldTitle])
@@ -237,16 +234,6 @@ func TestRunCreateAreaCommitCreateErr(t *testing.T) {
 	err := runCreateArea(nil, nil)
 	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("commit error")) {
 		t.Fatalf("expected commit error, got %v", err)
-	}
-}
-
-func TestRunCreateAreaCommitModifyErr(t *testing.T) {
-	mock := setupMockState(t, nil)
-	mock.commitErr = fmt.Errorf("commit modify error")
-	mock.commitCount = 1 // first commit succeeds, second fails
-	err := runCreateArea(nil, nil)
-	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("commit modify error")) {
-		t.Fatalf("expected commit modify error, got %v", err)
 	}
 }
 

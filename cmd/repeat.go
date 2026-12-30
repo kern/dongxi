@@ -63,7 +63,7 @@ func runRepeat(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("specify --every or --clear")
 	}
 
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}

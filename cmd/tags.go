@@ -226,7 +226,7 @@ func (s *thingsState) matchesTagView(item *replayedItem, scope map[string]bool) 
 }
 
 func runTag(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -294,7 +294,7 @@ func runTag(cmd *cobra.Command, args []string) error {
 }
 
 func runUntag(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}

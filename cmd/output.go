@@ -177,7 +177,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 }
 
 func (s *thingsState) repeatTemplate(item *replayedItem) *replayedItem {
-	template := s.byUUID[firstString(item.fields[dongxi.FieldReminders])]
+	template := s.byUUID[firstString(item.fields[dongxi.FieldRepeatTemplateIDs])]
 	if template != nil && template.isTaskEntity() && template.fields[dongxi.FieldRepeatRule] != nil {
 		return template
 	}

@@ -16,7 +16,7 @@ var duplicateCmd = &cobra.Command{
 }
 
 func runDuplicate(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -43,6 +43,11 @@ func runDuplicate(cmd *cobra.Command, args []string) error {
 	createPayload[dongxi.FieldModificationDate] = now
 	createPayload[dongxi.FieldStatus] = int(dongxi.TaskStatusOpen)
 	createPayload[dongxi.FieldStopDate] = nil
+	createPayload[dongxi.FieldRepeatTemplateIDs] = []string{}
+	createPayload[dongxi.FieldInstanceCount] = 0
+	createPayload[dongxi.FieldInstanceCreatedSrc] = nil
+	createPayload[dongxi.FieldAutoCompRepeatDate] = nil
+	createPayload[dongxi.FieldLastAlarmInteract] = nil
 
 	commit := map[string]dongxi.CommitItem{
 		dupUUID: {

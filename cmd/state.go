@@ -59,7 +59,7 @@ func (realStateLoader) LoadState() (*thingsState, CloudClient, string, error) {
 		}
 		items := replayHistory(cache.Items)
 		s := buildState(items)
-		return s, client, cache.HistoryKey, nil
+		return s, cachingClient{client, cache}, cache.HistoryKey, nil
 	}
 
 	acct, err := client.GetAccount(cfg.Email)
@@ -89,7 +89,7 @@ func (realStateLoader) LoadState() (*thingsState, CloudClient, string, error) {
 
 	items := replayHistory(cache.Items)
 	s := buildState(items)
-	return s, client, acct.HistoryKey, nil
+	return s, cachingClient{client, cache}, acct.HistoryKey, nil
 }
 
 // stateLoader is the active StateLoader. Tests replace this.
@@ -98,6 +98,36 @@ var stateLoader StateLoader = realStateLoader{}
 // loadState is the convenience function used by all commands.
 func loadState() (*thingsState, CloudClient, string, error) {
 	return stateLoader.LoadState()
+}
+
+// loadStateForWrite syncs first unless --skip-sync is set, so a change is never
+// based on data that another device has since replaced.
+func loadStateForWrite() (*thingsState, CloudClient, string, error) {
+	orig := flagSync
+	defer func() { flagSync = orig }()
+	flagSync = true
+	return loadState()
+}
+
+// cachingClient makes the next command sync after a write.
+type cachingClient struct {
+	*dongxi.Client
+	cache *dongxi.Cache
+}
+
+func (c cachingClient) expireCache() {
+	c.cache.LastSyncUnix = 0
+	_ = dongxi.SaveCache(c.cache)
+}
+
+func (c cachingClient) Commit(historyKey string, ancestorIndex int, items map[string]dongxi.CommitItem) (*dongxi.CommitResponse, error) {
+	defer c.expireCache()
+	return c.Client.Commit(historyKey, ancestorIndex, items)
+}
+
+func (c cachingClient) ResetHistory(email string) (*dongxi.ResetResponse, error) {
+	defer c.expireCache()
+	return c.Client.ResetHistory(email)
 }
 
 // thingsState holds the fully replayed state from Things Cloud history.

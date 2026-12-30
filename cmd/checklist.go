@@ -60,7 +60,7 @@ func init() {
 }
 
 func runChecklistAdd(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func runChecklistAdd(cmd *cobra.Command, args []string) error {
 				dongxi.FieldModificationDate: now,
 				dongxi.FieldIndex:            idx,
 				dongxi.FieldStopDate:         nil,
-				dongxi.FieldLateTask:         false,
+				dongxi.FieldLeavesTombstone:  false,
 				dongxi.FieldSyncMeta:         dongxi.SyncMeta,
 			},
 		},
@@ -106,7 +106,6 @@ func runChecklistAdd(cmd *cobra.Command, args []string) error {
 			E: dongxi.EntityType(task.entity),
 			P: map[string]any{
 				dongxi.FieldModificationDate: now,
-				dongxi.FieldChecklistCount:   idx + 1,
 			},
 		},
 	}
@@ -136,7 +135,7 @@ func runChecklistAdd(cmd *cobra.Command, args []string) error {
 }
 
 func runChecklistComplete(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -188,7 +187,7 @@ func runChecklistComplete(cmd *cobra.Command, args []string) error {
 }
 
 func runChecklistRemove(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -210,6 +209,7 @@ func runChecklistRemove(cmd *cobra.Command, args []string) error {
 		item.uuid: {
 			T: dongxi.ItemTypeDelete,
 			E: dongxi.EntityChecklistItem,
+			P: map[string]any{},
 		},
 	}
 
@@ -234,7 +234,7 @@ func runChecklistRemove(cmd *cobra.Command, args []string) error {
 }
 
 func runChecklistEdit(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -284,7 +284,7 @@ func runChecklistEdit(cmd *cobra.Command, args []string) error {
 }
 
 func runChecklistToTasks(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -322,7 +322,7 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 
 	now := float64(time.Now().UnixNano()) / 1e9
 
-	// Inherit parent task's area, project, destination.
+	// Inherit parent task's area, project, heading, destination.
 	areaIDs := task.fields[dongxi.FieldAreaIDs]
 	if areaIDs == nil {
 		areaIDs = []string{}
@@ -330,6 +330,10 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 	projectIDs := task.fields[dongxi.FieldProjectIDs]
 	if projectIDs == nil {
 		projectIDs = []string{}
+	}
+	headingIDs := task.fields[dongxi.FieldHeadingIDs]
+	if headingIDs == nil {
+		headingIDs = []string{}
 	}
 	destination := toInt(task.fields[dongxi.FieldDestination])
 
@@ -355,23 +359,23 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 				dongxi.FieldTodayIndex:         dongxi.DefaultTodayIndex,
 				dongxi.FieldStartBucket:        0,
 				dongxi.FieldDueOrder:           0,
-				dongxi.FieldChecklistCount:     0,
-				dongxi.FieldChecklistComplete:  false,
-				dongxi.FieldLateTask:           false,
+				dongxi.FieldInstanceCount:      0,
+				dongxi.FieldRepeatPaused:       false,
+				dongxi.FieldLeavesTombstone:    false,
 				dongxi.FieldAreaIDs:            areaIDs,
 				dongxi.FieldProjectIDs:         projectIDs,
 				dongxi.FieldTagIDs:             []string{},
 				dongxi.FieldDelegateIDs:        []string{},
-				dongxi.FieldHeadingIDs:         []string{},
-				dongxi.FieldReminders:          []any{},
+				dongxi.FieldHeadingIDs:         headingIDs,
+				dongxi.FieldRepeatTemplateIDs:  []any{},
 				dongxi.FieldStopDate:           nil,
 				dongxi.FieldDeadline:           nil,
 				dongxi.FieldScheduledDate:      nil,
 				dongxi.FieldTodayIndexRef:      nil,
-				dongxi.FieldAutoTimeOffer:      nil,
+				dongxi.FieldReminderTime:       nil,
 				dongxi.FieldNote:               dongxi.EmptyNote,
 				dongxi.FieldRepeatRule:         nil,
-				dongxi.FieldRepeatPaused:       nil,
+				dongxi.FieldRepeater:           nil,
 				dongxi.FieldRepeatMethodDate:   nil,
 				dongxi.FieldDueDate:            nil,
 				dongxi.FieldLastAlarmInteract:  nil,
@@ -385,17 +389,15 @@ func runChecklistToTasks(cmd *cobra.Command, args []string) error {
 		commit[ci.uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeDelete,
 			E: dongxi.EntityChecklistItem,
+			P: map[string]any{},
 		}
 	}
 
-	// Update parent task's checklist count.
-	remaining := len(checklistItems) - len(openItems)
 	commit[task.uuid] = dongxi.CommitItem{
 		T: dongxi.ItemTypeModify,
 		E: dongxi.EntityType(task.entity),
 		P: map[string]any{
 			dongxi.FieldModificationDate: now,
-			dongxi.FieldChecklistCount:   remaining,
 		},
 	}
 

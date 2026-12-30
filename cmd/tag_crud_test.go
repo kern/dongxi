@@ -29,17 +29,16 @@ func TestRunCreateTag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Two commits: create + modify.
-	if mock.historyIndex != 44 {
-		t.Errorf("expected 2 commits (index 44), got index %d", mock.historyIndex)
+	if mock.historyIndex != 43 {
+		t.Errorf("expected 1 commit (index 43), got index %d", mock.historyIndex)
 	}
 
 	for _, item := range mock.lastCommit {
 		if item.P[dongxi.FieldTitle] != "Errand" {
 			t.Errorf("expected title 'Errand', got %v", item.P[dongxi.FieldTitle])
 		}
-		if _, ok := item.P[dongxi.FieldShortcut]; ok {
-			t.Error("expected no shortcut in modify payload when shortcut is empty")
+		if item.P[dongxi.FieldShortcut] != nil {
+			t.Error("expected no shortcut")
 		}
 	}
 
@@ -385,17 +384,6 @@ func TestRunCreateTagCommitCreateErr(t *testing.T) {
 	err := runCreateTag(nil, nil)
 	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("commit error")) {
 		t.Fatalf("expected commit error, got %v", err)
-	}
-}
-
-func TestRunCreateTagCommitModifyErr(t *testing.T) {
-	mock := setupMockState(t, nil)
-	mock.commitErr = fmt.Errorf("commit modify error")
-	mock.commitCount = 1
-	flagCreateTagTitle = "Test"
-	err := runCreateTag(nil, nil)
-	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("commit modify error")) {
-		t.Fatalf("expected commit modify error, got %v", err)
 	}
 }
 

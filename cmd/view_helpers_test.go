@@ -54,7 +54,9 @@ func index(ix int) func(map[string]any)          { return with(dongxi.FieldIndex
 func inArea(uuid string) func(map[string]any)    { return with(dongxi.FieldAreaIDs, []any{uuid}) }
 func inProject(uuid string) func(map[string]any) { return with(dongxi.FieldProjectIDs, []any{uuid}) }
 func tagged(uuid string) func(map[string]any)    { return with(dongxi.FieldTagIDs, []any{uuid}) }
-func copyOf(uuid string) func(map[string]any)    { return with(dongxi.FieldReminders, []any{uuid}) }
+func copyOf(uuid string) func(map[string]any) {
+	return with(dongxi.FieldRepeatTemplateIDs, []any{uuid})
+}
 
 // repeats sets a repeat rule anchored on March 1, 2026.
 func repeats(unit, amount int, extra ...any) func(map[string]any) {

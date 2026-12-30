@@ -16,7 +16,7 @@ var untrashCmd = &cobra.Command{
 }
 
 func runUntrash(cmd *cobra.Command, args []string) error {
-	s, client, historyKey, err := loadState()
+	s, client, historyKey, err := loadStateForWrite()
 	if err != nil {
 		return err
 	}
@@ -34,8 +34,8 @@ func runUntrash(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		if !item.isTaskEntity() && item.entity != string(dongxi.EntityArea) {
-			return fmt.Errorf("%s is a %s, not a task or area", query, item.entity)
+		if !item.isTaskEntity() {
+			return fmt.Errorf("%s is a %s, not a task", query, item.entity)
 		}
 		commit[item.uuid] = dongxi.CommitItem{
 			T: dongxi.ItemTypeModify,

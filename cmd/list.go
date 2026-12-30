@@ -360,6 +360,9 @@ func replayHistory(commits []map[string]any) []replayedItem {
 			case dongxi.ItemTypeCreate:
 				p, _ := val[dongxi.CommitKeyPayload].(map[string]any)
 				entity, _ := val[dongxi.CommitKeyEntity].(string)
+				if entity == string(dongxi.EntityTombstone) {
+					delete(state, toStr(p[dongxi.FieldDeletedID]))
+				}
 				fields := copyMap(p)
 				if note, ok := fields[dongxi.FieldNote]; ok {
 					fields[dongxi.FieldNote] = replayNote(nil, note)
@@ -500,15 +503,11 @@ func (s *thingsState) sortToday(items []replayedItem) {
 			p.reference = toFloat(f[dongxi.FieldScheduledDate])
 		}
 		if p.bucket == 0 {
-			areaID := firstString(f[dongxi.FieldAreaIDs])
-			if project := s.projects[firstString(f[dongxi.FieldProjectIDs])]; project != nil {
+			if project := s.projects[s.parentProjectID(&item)]; project != nil {
 				p.hasProject = true
 				p.project = toInt(project.fields[dongxi.FieldIndex])
-				if areaID == "" {
-					areaID = firstString(project.fields[dongxi.FieldAreaIDs])
-				}
 			}
-			if area := s.areas[areaID]; area != nil {
+			if area := s.areas[s.itemAreaID(&item)]; area != nil {
 				p.hasArea = true
 				p.area = toInt(area.fields[dongxi.FieldIndex])
 			}

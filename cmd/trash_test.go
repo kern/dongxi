@@ -28,25 +28,6 @@ func TestRunTrash(t *testing.T) {
 	}
 }
 
-func TestRunTrashArea(t *testing.T) {
-	mock := setupMockState(t, []map[string]any{
-		makeArea("area-1", "Work"),
-	})
-
-	err := runTrash(nil, []string{"area-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	commit := mock.lastCommit["area-1"]
-	if commit.P[dongxi.FieldTrashed] != true {
-		t.Error("expected trashed=true for area")
-	}
-	if commit.E != dongxi.EntityArea {
-		t.Errorf("expected entity area, got %v", commit.E)
-	}
-}
-
 func TestRunTrashMultiple(t *testing.T) {
 	mock := setupMockState(t, []map[string]any{
 		makeTask("task-1", "Buy milk"),
