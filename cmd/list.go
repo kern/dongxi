@@ -265,8 +265,8 @@ func runList(cmd *cobra.Command, args []string) error {
 		var later []replayedItem
 		for _, date := range s.upcomingTasks(now) {
 			item := date.item
-			if date.repeating || s.itemAreaID(item) != areaUUID || s.parentProjectID(item) != "" ||
-				(!date.projected && toFloat(item.fields[dongxi.FieldScheduledDate]) == 0) ||
+			if s.itemAreaID(item) != areaUUID || s.parentProjectID(item) != "" ||
+				(!date.repeating && !date.projected && toFloat(item.fields[dongxi.FieldScheduledDate]) == 0) ||
 				(tagScope != nil && !s.matchesTagView(item, tagScope)) {
 				continue
 			}
@@ -337,10 +337,10 @@ func runList(cmd *cobra.Command, args []string) error {
 				title = untitledItemTitle(t)
 			}
 		}
-		if date := repeatDates[t.uuid]; date.projected || (flagListLater && date.item != nil) {
-			title += "  (" + time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02") + ")"
-		} else if date.repeating {
+		if date := repeatDates[t.uuid]; date.repeating {
 			title += "  (waiting)"
+		} else if date.projected || (flagListLater && date.item != nil) {
+			title += "  (" + time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02") + ")"
 		}
 		fmt.Printf("  %s  [%s]\n", title, t.uuid)
 	}

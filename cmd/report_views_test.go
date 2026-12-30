@@ -313,6 +313,8 @@ func TestAreaShowLater(t *testing.T) {
 		makeTask("repeat", "Repeat", inArea("work"), someday, repeats(dongxi.FreqUnitDaily, 1)),
 		makeTask("other", "Other", inArea("home"), anytime, with(dongxi.FieldScheduledDate, utcDay("2026-03-11"))),
 		makeTask("someday", "Someday", inArea("work"), someday),
+		makeTask("waiting", "Waiting template", inArea("work"), someday, repeats(dongxi.FreqUnitDaily, 1)),
+		makeTask("copy", "Waiting copy", inArea("work"), anytime, copyOf("waiting"), with(dongxi.FieldScheduledDate, utcDay("2026-03-10"))),
 	})
 	flags := map[string]string{"area": "work", "show-later": "true"}
 	rows := runRows[[]ItemOutput](t, listCmd, nil, flags)
@@ -320,9 +322,9 @@ func TestAreaShowLater(t *testing.T) {
 	for _, row := range rows {
 		ids = append(ids, row.UUID)
 	}
-	checkEqual(t, ids, []string{"regular", "repeat", "future", "someday"})
-	if !rows[1].Projected || rows[1].Scheduled != "2026-03-11" {
-		t.Fatalf("projected row = %+v", rows[1])
+	checkEqual(t, ids, []string{"copy", "regular", "repeat", "future", "waiting", "someday"})
+	if !rows[2].Projected || rows[2].Scheduled != "2026-03-11" || !rows[4].WaitingForCompletion {
+		t.Fatalf("unexpected repeat metadata: %+v", rows)
 	}
 	out := runText(t, listCmd, nil, flags)
 	if !strings.Contains(out, "--- Upcoming ---\n  Repeat  (2026-03-11)") ||
