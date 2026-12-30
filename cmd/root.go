@@ -21,12 +21,13 @@ var rootCmd = &cobra.Command{
 	Long:  `dongxi is a command-line tool for interacting with Things Cloud.`,
 }
 
-// Execute runs the root command.
-func Execute() {
+// Execute runs the root command and returns the process exit code.
+func Execute() int {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func init() {

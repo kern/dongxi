@@ -315,9 +315,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 func newUUID() string {
 	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 	var buf [16]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		panic(err)
-	}
+	_, _ = rand.Read(buf[:]) // Never returns an error.
 	n := new(big.Int).SetBytes(buf[:])
 	base := big.NewInt(58)
 	rem := new(big.Int)

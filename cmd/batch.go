@@ -215,7 +215,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("operation %d: missing op field", i)
 		}
 		if !validOps[op.Op] {
-			return fmt.Errorf("operation %d: unknown op %q (valid: complete, reopen, cancel, trash, move, tag, untag, edit)", i, op.Op)
+			return fmt.Errorf("operation %d: unknown op %q (valid: complete, reopen, cancel, trash, untrash, move, tag, untag, edit, convert)", i, op.Op)
 		}
 		if op.UUID == "" {
 			return fmt.Errorf("operation %d (%s): missing uuid", i, op.Op)
@@ -485,8 +485,6 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			a.payload[dongxi.FieldType] = int(targetType)
 			a.descriptions = append(a.descriptions, fmt.Sprintf("convert %q -> %s", title, op.To))
 
-		default:
-			return fmt.Errorf("operation %d: unknown op %q (valid: complete, reopen, cancel, trash, untrash, move, tag, untag, edit, convert)", i, op.Op)
 		}
 	}
 
@@ -495,11 +493,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 		if !a.hasTags {
 			continue
 		}
-		item := s.byUUID[uuid]
-		if item == nil {
-			continue
-		}
-		currentTags := toStringSlice(item.fields[dongxi.FieldTagIDs])
+		currentTags := toStringSlice(s.byUUID[uuid].fields[dongxi.FieldTagIDs])
 
 		// Build tag set.
 		tagSet := map[string]bool{}

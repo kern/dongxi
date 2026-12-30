@@ -1,6 +1,7 @@
 package dongxi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -66,6 +67,11 @@ func LoadConfig() (*Config, error) {
 
 // SaveConfig writes the config to ~/.config/dongxi/config.json.
 func SaveConfig(cfg *Config) error {
+	return saveJSON("config.json", "config", "  ", cfg)
+}
+
+// saveJSON writes v to a private file in the config directory.
+func saveJSON(filename, label, indent string, v any) error {
 	dir, err := ConfigDir()
 	if err != nil {
 		return err
@@ -73,13 +79,14 @@ func SaveConfig(cfg *Config) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal config: %w", err)
+	var data bytes.Buffer
+	enc := json.NewEncoder(&data)
+	enc.SetIndent("", indent)
+	if err := enc.Encode(v); err != nil {
+		return fmt.Errorf("marshal %s: %w", label, err)
 	}
-	path := filepath.Join(dir, "config.json")
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return fmt.Errorf("write config: %w", err)
+	if err := os.WriteFile(filepath.Join(dir, filename), data.Bytes(), 0600); err != nil {
+		return fmt.Errorf("write %s: %w", label, err)
 	}
 	return nil
 }

@@ -6,89 +6,23 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/kern/dongxi/dongxi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-// testCloudEnv makes the test binary act as the dongxi CLI, with Things Cloud
-// requests sent to the given URL. The stdio tests start the test binary this
-// way, so they cover the real server process and the commands it starts.
-const testCloudEnv = "DONGXI_TEST_CLOUD"
-
-func TestMain(m *testing.M) {
-	if cloud := os.Getenv(testCloudEnv); cloud != "" {
-		target, err := url.Parse(cloud)
-		if err != nil {
-			panic(err)
-		}
-		http.DefaultTransport = redirectTransport{target, http.DefaultTransport}
-		Execute()
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
-}
-
-type redirectTransport struct {
-	target *url.URL
-	next   http.RoundTripper
-}
-
-func (r redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	req = req.Clone(req.Context())
-	req.URL.Scheme, req.URL.Host = r.target.Scheme, r.target.Host
-	return r.next.RoundTrip(req)
-}
-
-// fakeCloud is an in-memory Things Cloud history.
-type fakeCloud struct {
-	mu    sync.Mutex
-	items []map[string]any
-}
-
-func (f *fakeCloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	reply := func(v any) { json.NewEncoder(w).Encode(v) }
-	switch path := r.URL.Path; {
-	case strings.Contains(path, "/account/"):
-		reply(dongxi.Account{HistoryKey: "key"})
-	case strings.HasSuffix(path, "/items"):
-		start, _ := strconv.Atoi(r.URL.Query().Get("start-index"))
-		reply(dongxi.HistoryItems{Items: f.items[min(start, len(f.items)):]})
-	case strings.HasSuffix(path, "/commit"):
-		if r.URL.Query().Get("ancestor-index") != strconv.Itoa(len(f.items)) {
-			http.Error(w, "stale ancestor index", http.StatusConflict)
-			return
-		}
-		var item map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		f.items = append(f.items, item)
-		reply(dongxi.CommitResponse{ServerHeadIndex: len(f.items)})
-	default:
-		reply(dongxi.HistoryInfo{LatestServerIndex: len(f.items)})
-	}
-}
 
 // mcpCommand returns a command that runs "dongxi mcp" as a real process with
 // its own home directory and a fake Things Cloud holding items.
 func mcpCommand(t *testing.T, items ...map[string]any) *exec.Cmd {
 	t.Helper()
-	cloud := httptest.NewServer(&fakeCloud{items: items})
+	cloud := httptest.NewServer(&fakeCloud{key: "key", items: items})
 	t.Cleanup(cloud.Close)
 	home := t.TempDir()
 	configDir := filepath.Join(home, ".config", "dongxi")

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -139,5 +140,31 @@ func TestSaveCacheMarshal(t *testing.T) {
 	var decoded Cache
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatalf("cache file is not valid JSON: %v", err)
+	}
+}
+
+func TestCacheErrors(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	invalid := &Cache{Items: []map[string]any{{"a": func() {}}}}
+	if err := SaveCache(invalid); err == nil || !strings.Contains(err.Error(), "marshal cache") {
+		t.Errorf("unencodable cache: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".config", "dongxi", "history.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveCache(&Cache{}); err == nil || !strings.Contains(err.Error(), "write cache") {
+		t.Errorf("unwritable cache: %v", err)
+	}
+
+	t.Setenv("HOME", "")
+	if _, err := CachePath(); err == nil {
+		t.Error("CachePath succeeded without a home directory")
+	}
+	if _, err := LoadCache(); err == nil {
+		t.Error("LoadCache succeeded without a home directory")
+	}
+	if err := SaveCache(&Cache{}); err == nil {
+		t.Error("SaveCache succeeded without a home directory")
 	}
 }
