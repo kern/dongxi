@@ -553,7 +553,7 @@ func TestRunListProjectWithHeadings(t *testing.T) {
 		makeHeading("heading-1", "Design", "proj-1"),
 		makeTask("task-1", "Under heading", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}
-			p[dongxi.FieldActionGroupIDs] = []any{"heading-1"}
+			p[dongxi.FieldHeadingIDs] = []any{"heading-1"}
 		}),
 		makeTask("task-2", "No heading", func(p map[string]any) {
 			p[dongxi.FieldProjectIDs] = []any{"proj-1"}

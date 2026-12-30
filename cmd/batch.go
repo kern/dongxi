@@ -294,7 +294,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 					if area.entity != string(dongxi.EntityArea) {
 						return fmt.Errorf("operation %d: %s is not an area", i, *op.Area)
 					}
-					a.payload[dongxi.FieldAreaIDs] = []string{area.uuid}
+					setParent(a.payload, dongxi.FieldAreaIDs, area.uuid)
 					changes = append(changes, fmt.Sprintf("area -> %s", toStr(area.fields[dongxi.FieldTitle])))
 				}
 			}
@@ -302,8 +302,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 			if op.Project != nil {
 				if *op.Project == "" {
 					a.payload[dongxi.FieldProjectIDs] = []string{}
-					a.payload[dongxi.FieldActionGroupIDs] = []any{}
-					a.payload[dongxi.FieldHeadingIDs] = []any{}
+					a.payload[dongxi.FieldHeadingIDs] = []string{}
 					changes = append(changes, "clear project")
 				} else {
 					proj, err := s.resolveUUID(*op.Project)
@@ -313,7 +312,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 					if toInt(proj.fields[dongxi.FieldType]) != int(dongxi.TaskTypeProject) {
 						return fmt.Errorf("operation %d: %s is not a project", i, *op.Project)
 					}
-					a.payload[dongxi.FieldProjectIDs] = []string{proj.uuid}
+					setParent(a.payload, dongxi.FieldProjectIDs, proj.uuid)
 					changes = append(changes, fmt.Sprintf("project -> %s", toStr(proj.fields[dongxi.FieldTitle])))
 				}
 			}
@@ -350,8 +349,7 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 			if op.Heading != nil {
 				if *op.Heading == "" {
-					a.payload[dongxi.FieldHeadingIDs] = []any{}
-					a.payload[dongxi.FieldActionGroupIDs] = []any{}
+					clearHeading(s, item, a.payload)
 					changes = append(changes, "clear heading")
 				} else {
 					heading, err := s.resolveUUID(*op.Heading)
@@ -361,11 +359,12 @@ func runBatch(cmd *cobra.Command, args []string) error {
 					if toInt(heading.fields[dongxi.FieldType]) != int(dongxi.TaskTypeHeading) {
 						return fmt.Errorf("operation %d: %s is not a heading", i, *op.Heading)
 					}
-					a.payload[dongxi.FieldHeadingIDs] = []string{heading.uuid}
-					a.payload[dongxi.FieldActionGroupIDs] = []string{heading.uuid}
+					setParent(a.payload, dongxi.FieldHeadingIDs, heading.uuid)
 					changes = append(changes, fmt.Sprintf("heading -> %s", toStr(heading.fields[dongxi.FieldTitle])))
 				}
 			}
+
+			leaveInbox(item, a.payload)
 
 			if len(changes) == 0 {
 				return fmt.Errorf("operation %d: move requires at least one of area, project, heading, or destination", i)

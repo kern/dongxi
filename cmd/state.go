@@ -136,7 +136,7 @@ func (s *thingsState) parentProjectID(item *replayedItem) string {
 	if projectID := firstString(item.fields[dongxi.FieldProjectIDs]); projectID != "" {
 		return projectID
 	}
-	heading := s.byUUID[firstString(item.fields[dongxi.FieldActionGroupIDs])]
+	heading := s.byUUID[firstString(item.fields[dongxi.FieldHeadingIDs])]
 	if heading != nil {
 		return firstString(heading.fields[dongxi.FieldProjectIDs])
 	}
@@ -223,7 +223,7 @@ func (s *thingsState) headingsForProject(projectUUID string) []replayedItem {
 // belongs to a trashed or deleted project, which causes Things to hide the task.
 func (s *thingsState) isOrphanedByTrashedParent(item *replayedItem) bool {
 	// Check action group: if the agr heading's parent project is trashed, the task is effectively trashed.
-	for _, agrUUID := range toStringSlice(item.fields[dongxi.FieldActionGroupIDs]) {
+	for _, agrUUID := range toStringSlice(item.fields[dongxi.FieldHeadingIDs]) {
 		if heading, ok := s.byUUID[agrUUID]; ok {
 			if projUUID := firstString(heading.fields[dongxi.FieldProjectIDs]); projUUID != "" {
 				if proj, ok := s.byUUID[projUUID]; ok {

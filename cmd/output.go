@@ -110,7 +110,7 @@ func (s *thingsState) itemToOutput(item *replayedItem) ItemOutput {
 			out.Area = s.areaTitle(areaUUID)
 		}
 
-		if headingUUID := firstString(f[dongxi.FieldActionGroupIDs]); headingUUID != "" {
+		if headingUUID := firstString(f[dongxi.FieldHeadingIDs]); headingUUID != "" {
 			if heading, ok := s.byUUID[headingUUID]; ok {
 				if toInt(heading.fields[dongxi.FieldType]) == int(dongxi.TaskTypeHeading) {
 					out.HeadingUUID = headingUUID

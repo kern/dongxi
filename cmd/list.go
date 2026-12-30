@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/kern/dongxi/dongxi"
 	"github.com/spf13/cobra"
@@ -245,7 +244,7 @@ func runList(cmd *cobra.Command, args []string) error {
 				}
 				return a.uuid < b.uuid
 			}
-			return rank[firstString(a.fields[dongxi.FieldActionGroupIDs])] < rank[firstString(b.fields[dongxi.FieldActionGroupIDs])]
+			return rank[firstString(a.fields[dongxi.FieldHeadingIDs])] < rank[firstString(b.fields[dongxi.FieldHeadingIDs])]
 		})
 	}
 
@@ -273,7 +272,7 @@ func runList(cmd *cobra.Command, args []string) error {
 			fmt.Println("  --- Someday ---")
 			printedSomeday = true
 		}
-		hID := firstString(t.fields[dongxi.FieldActionGroupIDs])
+		hID := firstString(t.fields[dongxi.FieldHeadingIDs])
 		if heading, ok := headingByID[hID]; ok && hID != lastHeading && dongxi.TaskStatus(toInt(t.fields[dongxi.FieldStatus])) == dongxi.TaskStatusOpen {
 			if i > 0 {
 				fmt.Println()
@@ -400,7 +399,8 @@ func replayNote(previous, incoming any) any {
 	if !ok {
 		return incoming
 	}
-	text := utf16.Encode([]rune(dongxi.NoteText(previous)))
+	// Positions and lengths count UTF-8 bytes.
+	text := dongxi.NoteText(previous)
 	for _, raw := range patches {
 		patch, ok := raw.(map[string]any)
 		if !ok {
@@ -411,11 +411,9 @@ func replayNote(previous, incoming any) any {
 		if !ok || start < 0 || start > len(text) || length < 0 || length > len(text)-start {
 			return previous
 		}
-		next := append([]uint16{}, text[:start]...)
-		next = append(next, utf16.Encode([]rune(replacement))...)
-		text = append(next, text[start+length:]...)
+		text = text[:start] + replacement + text[start+length:]
 	}
-	return dongxi.NewNote(string(utf16.Decode(text)))
+	return dongxi.NewNote(text)
 }
 
 func copyMap(m map[string]any) map[string]any {

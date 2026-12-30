@@ -7,8 +7,8 @@ func TestNewNote(t *testing.T) {
 	if note[NoteKeyType] != "tx" {
 		t.Errorf("_t = %v, want tx", note[NoteKeyType])
 	}
-	if note[NoteKeyLength] != 11 {
-		t.Errorf("ch = %v, want 11", note[NoteKeyLength])
+	if note[NoteKeyChecksum] != 222957957 {
+		t.Errorf("ch = %v, want the CRC-32", note[NoteKeyChecksum])
 	}
 	if note[NoteKeyValue] != "hello world" {
 		t.Errorf("v = %v, want 'hello world'", note[NoteKeyValue])
@@ -20,8 +20,8 @@ func TestNewNote(t *testing.T) {
 
 func TestNewNoteEmpty(t *testing.T) {
 	note := NewNote("")
-	if note[NoteKeyLength] != 0 {
-		t.Errorf("ch = %v, want 0", note[NoteKeyLength])
+	if note[NoteKeyChecksum] != 0 {
+		t.Errorf("ch = %v, want 0", note[NoteKeyChecksum])
 	}
 	if note[NoteKeyValue] != "" {
 		t.Errorf("v = %v, want empty", note[NoteKeyValue])

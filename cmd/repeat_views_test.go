@@ -135,10 +135,10 @@ func TestProjectedRepeatDateRules(t *testing.T) {
 		{"days after completion", dongxi.FreqUnitDaily, 3, []any{dongxi.RepeatType, 1}, stopped, "2026-03-12"},
 		{"weeks after completion", dongxi.FreqUnitWeekly, 2, []any{dongxi.RepeatType, 1}, stopped, "2026-03-23"},
 		{"unknown unit after completion", 1, 1, []any{dongxi.RepeatType, 1}, stopped, none},
-		{"skips an invalid offset", dongxi.FreqUnitMonthly, 1, []any{dongxi.RepeatOffset, offsets("bad", day(20))}, repeatHistory{}, "2026-03-20"},
-		{"day already passed this month", dongxi.FreqUnitMonthly, 1, []any{dongxi.RepeatOffset, offsets(day(5))}, repeatHistory{}, "2026-04-05"},
+		{"skips an invalid offset", dongxi.FreqUnitMonthly, 1, []any{dongxi.RepeatOffset, offsets("bad", day(19))}, repeatHistory{}, "2026-03-20"},
+		{"day already passed this month", dongxi.FreqUnitMonthly, 1, []any{dongxi.RepeatOffset, offsets(day(4))}, repeatHistory{}, "2026-04-05"},
 		{"day past the end of the month", dongxi.FreqUnitMonthly, 1,
-			[]any{dongxi.RepeatAnchor, utcDay("2027-02-01"), dongxi.RepeatOffset, offsets(day(31))}, repeatHistory{}, "2027-02-28"},
+			[]any{dongxi.RepeatAnchor, utcDay("2027-02-01"), dongxi.RepeatOffset, offsets(day(30))}, repeatHistory{}, "2027-02-28"},
 		{"day before the start of the month", dongxi.FreqUnitMonthly, 1,
 			[]any{dongxi.RepeatAnchor, utcDay("2027-02-01"), dongxi.RepeatOffset, offsets(day(-40))}, repeatHistory{}, "2027-02-01"},
 	}

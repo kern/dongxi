@@ -83,6 +83,9 @@ func nextCalendarRepeat(rule map[string]any, anchor, tomorrow time.Time, unit, a
 			months := (first.Year()-anchor.Year())*12 + int(first.Month()-anchor.Month())
 			month := time.Date(anchor.Year(), anchor.Month()+time.Month(months/amount*amount), 1, 0, 0, 0, 0, time.UTC)
 			day := toInt(offset[dongxi.OffsetDay])
+			if day >= 0 {
+				day++ // Things counts days of the month from zero.
+			}
 			candidate = repeatMonthDay(month, day)
 			if candidate.Before(first) {
 				candidate = repeatMonthDay(month.AddDate(0, amount, 0), day)

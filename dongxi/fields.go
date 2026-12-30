@@ -1,5 +1,7 @@
 package dongxi
 
+import "hash/crc32"
+
 // Things Cloud API field key reference.
 //
 // All items in the history use short two-to-four character keys for fields.
@@ -37,12 +39,12 @@ const (
 	FieldStopDate           = "sp"   // float64: unix timestamp when completed/cancelled (nil if open)
 	FieldScheduledDate      = "sr"   // int64: unix timestamp of scheduled date (UTC midnight)
 	FieldDeadline           = "dd"   // int64: unix timestamp of deadline date (UTC midnight)
-	FieldNote               = "nt"   // map: note object {"_t":"tx", "ch":<len>, "v":"<text>", "t":1}
+	FieldNote               = "nt"   // map: note object {"_t":"tx", "ch":<crc32>, "v":"<text>", "t":1}
 	FieldAreaIDs            = "ar"   // []string: area UUID(s) this item belongs to
 	FieldProjectIDs         = "pr"   // []string: project UUID(s) this item belongs to
 	FieldTagIDs             = "tg"   // []string: tag UUID(s) applied to this item
-	FieldHeadingIDs         = "dl"   // []string: heading UUID(s) this item is under (within a project)
-	FieldActionGroupIDs     = "agr"  // []string: action group UUIDs
+	FieldDelegateIDs        = "dl"   // []string: delegate, unused; always empty
+	FieldHeadingIDs         = "agr"  // []string: heading UUID this item is under; its project is then on the heading
 	FieldRepeatRule         = "rr"   // map: repeat rule (see RepeatRule below), nil if not repeating
 	FieldRepeatPaused       = "rp"   // any: repeat paused state
 	FieldRepeatMethodDate   = "rmd"  // any: repeat method date
@@ -116,7 +118,7 @@ const (
 
 // Repeat offset keys (nested inside RepeatOffset array elements).
 const (
-	OffsetDay     = "dy" // int: day of month (1-31) or 0 for daily
+	OffsetDay     = "dy" // int: day of month from zero (0=1st, 22=23rd, -1=last), or 0 for daily
 	OffsetWeekday = "wd" // int: day of week (0=Sunday .. 6=Saturday)
 )
 
@@ -140,15 +142,15 @@ const (
 
 // Note object keys (nested inside FieldNote).
 const (
-	NoteKeyType    = "_t" // always "tx"
-	NoteKeyLength  = "ch" // int: character count
-	NoteKeyValue   = "v"  // string: note text content
-	NoteKeyVersion = "t"  // always 1
+	NoteKeyType     = "_t" // always "tx"
+	NoteKeyChecksum = "ch" // int: CRC-32 (IEEE) of the text in UTF-8
+	NoteKeyValue    = "v"  // string: note text content
+	NoteKeyVersion  = "t"  // always 1
 )
 
 // NewNote constructs a Things note object with the given text.
 func NewNote(text string) map[string]any {
-	return map[string]any{NoteKeyType: "tx", NoteKeyLength: len(text), NoteKeyValue: text, NoteKeyVersion: 1}
+	return map[string]any{NoteKeyType: "tx", NoteKeyChecksum: int(crc32.ChecksumIEEE([]byte(text))), NoteKeyValue: text, NoteKeyVersion: 1}
 }
 
 // NoteText extracts the text content from a note field value, or "".

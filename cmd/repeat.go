@@ -11,12 +11,12 @@ import (
 )
 
 var (
-	flagRepeatFrequency  string
-	flagRepeatClear      bool
-	flagRepeatType       string
-	flagRepeatDays       string
-	flagRepeatEndDate    string
-	flagRepeatEndCount   int
+	flagRepeatFrequency string
+	flagRepeatClear     bool
+	flagRepeatType      string
+	flagRepeatDays      string
+	flagRepeatEndDate   string
+	flagRepeatEndCount  int
 )
 
 var repeatCmd = &cobra.Command{
@@ -181,7 +181,7 @@ func parseRepeatFrequency(freq string) (map[string]any, error) {
 		}
 	case "monthly", "month", "months":
 		fu = dongxi.FreqUnitMonthly
-		offsets = []any{map[string]any{dongxi.OffsetDay: today.Day()}}
+		offsets = []any{map[string]any{dongxi.OffsetDay: today.Day() - 1}}
 	default:
 		return nil, fmt.Errorf("unknown unit %q: use daily, weekly, or monthly", parts[1])
 	}

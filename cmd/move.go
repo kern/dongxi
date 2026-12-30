@@ -73,7 +73,7 @@ func runMove(cmd *cobra.Command, args []string) error {
 			if area.entity != string(dongxi.EntityArea) {
 				return fmt.Errorf("%s is not an area", flagMoveArea)
 			}
-			payload[dongxi.FieldAreaIDs] = []string{area.uuid}
+			setParent(payload, dongxi.FieldAreaIDs, area.uuid)
 			changes = append(changes, fmt.Sprintf("area -> %s", toStr(area.fields[dongxi.FieldTitle])))
 		}
 	}
@@ -81,8 +81,7 @@ func runMove(cmd *cobra.Command, args []string) error {
 	if cmd.Flags().Changed("project") {
 		if flagMoveProject == "" {
 			payload[dongxi.FieldProjectIDs] = []string{}
-			payload[dongxi.FieldActionGroupIDs] = []any{}
-			payload[dongxi.FieldHeadingIDs] = []any{}
+			payload[dongxi.FieldHeadingIDs] = []string{}
 			changes = append(changes, "cleared project")
 		} else {
 			proj, err := s.resolveUUID(flagMoveProject)
@@ -92,15 +91,14 @@ func runMove(cmd *cobra.Command, args []string) error {
 			if toInt(proj.fields[dongxi.FieldType]) != int(dongxi.TaskTypeProject) {
 				return fmt.Errorf("%s is not a project", flagMoveProject)
 			}
-			payload[dongxi.FieldProjectIDs] = []string{proj.uuid}
+			setParent(payload, dongxi.FieldProjectIDs, proj.uuid)
 			changes = append(changes, fmt.Sprintf("project -> %s", toStr(proj.fields[dongxi.FieldTitle])))
 		}
 	}
 
 	if cmd.Flags().Changed("heading") {
 		if flagMoveHeading == "" {
-			payload[dongxi.FieldHeadingIDs] = []any{}
-			payload[dongxi.FieldActionGroupIDs] = []any{}
+			clearHeading(s, item, payload)
 			changes = append(changes, "cleared heading")
 		} else {
 			heading, err := s.resolveUUID(flagMoveHeading)
@@ -110,8 +108,7 @@ func runMove(cmd *cobra.Command, args []string) error {
 			if toInt(heading.fields[dongxi.FieldType]) != int(dongxi.TaskTypeHeading) {
 				return fmt.Errorf("%s is not a heading", flagMoveHeading)
 			}
-			payload[dongxi.FieldHeadingIDs] = []string{heading.uuid}
-			payload[dongxi.FieldActionGroupIDs] = []string{heading.uuid}
+			setParent(payload, dongxi.FieldHeadingIDs, heading.uuid)
 			changes = append(changes, fmt.Sprintf("heading -> %s", toStr(heading.fields[dongxi.FieldTitle])))
 		}
 	}
@@ -154,6 +151,8 @@ func runMove(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("unknown destination %q: must be inbox, today, evening, anytime, or someday", flagMoveDestination)
 		}
 	}
+
+	leaveInbox(item, payload)
 
 	if len(changes) == 0 {
 		return fmt.Errorf("no changes specified (use --area, --project, or --destination)")
