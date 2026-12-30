@@ -7,6 +7,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.8.0
+	golang.org/x/term v0.45.0
 	modernc.org/sqlite v1.59.0
 )
 

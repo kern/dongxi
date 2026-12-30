@@ -156,6 +156,62 @@ For apps that use a JSON file:
 Login, history reset, emptying the Trash, tag deletion, and file export are only
 available on the command line.
 
+### ChatGPT (optional, macOS)
+
+ChatGPT can't start programs on your Mac, so it needs OpenAI's
+[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+`dongxi tunnel` runs it in the background and starts it each time you log in.
+
+> [!WARNING]
+> While the tunnel runs, ChatGPT can use all of dongxi's tools, including the ones
+> that change your to-dos. OpenAI receives the to-dos and notes that the tools return.
+
+<details>
+<summary><b>Set up the tunnel</b></summary>
+
+**1. Check that your account can use it.** In ChatGPT on the web, open
+[Plugins](https://chatgpt.com/plugins) and select **+**, then **Add custom MCP
+server**. You need the **Tunnel** option under Connection. Not every plan has it.
+
+**2. Create a tunnel and a key** on the OpenAI Platform:
+
+- Create a tunnel in [Tunnels](https://platform.openai.com/settings/organization/tunnels),
+  link it to your ChatGPT workspace, and copy its ID.
+- Create a **Restricted** key in
+  [API keys](https://platform.openai.com/settings/organization/api-keys) with only the
+  Tunnels permissions **Read** and **Use**.
+
+**3. Install the tunnel** on your Mac, after `dongxi login`:
+
+```sh
+brew install openai/tools/tunnel-client
+dongxi tunnel install --tunnel-id tunnel_...
+```
+
+It asks for the API key without showing it, then checks the connection, which can
+take up to 45 seconds. The key is saved as plain text in `~/.config/dongxi/tunnel.key`, which only your user can read.
+
+**4. Add it to ChatGPT.** Back in **Add custom MCP server**:
+
+- Choose **Tunnel** and select your tunnel, or paste its ID.
+- Choose **No authentication**, then **Create as a plugin**, and install it.
+- Turn off the tools you don't want ChatGPT to use. For read-only access, keep
+  `query_items` and the ones that start with `get_` or `list_`.
+
+**5. Try it.** In a new chat, type `@`, select the plugin, and ask "What's on my
+Things list today?"
+
+</details>
+
+```sh
+dongxi tunnel status       # Is it running and connected?
+dongxi tunnel uninstall    # Stop it, and remove the login item and saved key
+```
+
+The tunnel only works while your Mac is awake and online. To replace the key, run
+`dongxi tunnel install` again. If you move or reinstall `dongxi` somewhere else, run
+it again too.
+
 ### Scripts and shell
 
 ```sh
@@ -212,6 +268,7 @@ Run `dongxi <command> --help` for all options.
 | `login` / `info` | Save your login / show the account and sync state |
 | `sync` | Get changes from Things Cloud now |
 | `mcp` | Run the MCP server |
+| `tunnel` | Connect the MCP server to ChatGPT (macOS) |
 | `reset` | Replace the Things Cloud history. Every device has to sync again |
 
 These work with every command:
@@ -258,6 +315,7 @@ then only fetches what is new. Everything is in `~/.config/dongxi`:
 | `history.jsonl` | Every change, exactly as Things Cloud sent it. Syncs only add lines |
 | `index.db` | SQLite database with the current state. Safe to delete, because dongxi rebuilds it |
 | `config.json` | Your login and settings |
+| `tunnel.*` | Settings, key, and log of the optional [ChatGPT tunnel](#chatgpt-optional-macos) |
 
 - **Syncing:** reads sync at most once a minute. Changes always sync first. To use
   another interval, set `"sync_interval_seconds"` in `config.json`. `0` syncs every
