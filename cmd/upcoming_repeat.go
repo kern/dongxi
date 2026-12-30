@@ -28,7 +28,7 @@ func projectedRepeatDate(rule map[string]any, history repeatHistory, tomorrow ti
 	}
 
 	var occurrence time.Time
-	if toInt(rule[dongxi.RepeatType]) == 1 && history.lastStop > 0 {
+	if toInt(rule[dongxi.RepeatType]) == dongxi.RepeatAfterCompletion && history.lastStop > 0 {
 		stopped := time.Unix(int64(history.lastStop), 0).In(nowFunc().Location())
 		occurrence = time.Date(stopped.Year(), stopped.Month(), stopped.Day(), 0, 0, 0, 0, time.UTC)
 		switch unit {
