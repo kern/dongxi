@@ -288,6 +288,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		out := []ItemOutput{}
 		for _, t := range filtered {
 			item := s.itemToOutput(&t)
+			if showTrashed && item.Title == "" {
+				item.Title = untitledTrashRow(t)
+			}
 			if date := repeatDates[t.uuid]; date.projected {
 				item = projectedUpcomingItem(item, date)
 			} else {
@@ -329,6 +332,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		title := toStr(t.fields[dongxi.FieldTitle])
 		if title == "" {
 			title = "(untitled)"
+			if showTrashed {
+				title = untitledTrashRow(t)
+			}
 		}
 		if date := repeatDates[t.uuid]; date.projected || (flagListLater && date.item != nil) {
 			title += "  (" + time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02") + ")"
@@ -345,6 +351,13 @@ func runList(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func untitledTrashRow(item replayedItem) string {
+	if toInt(item.fields[dongxi.FieldType]) == int(dongxi.TaskTypeProject) {
+		return "New Project"
+	}
+	return "New To-Do"
 }
 
 // projectViewRows groups open and logged rows under their visible headings.

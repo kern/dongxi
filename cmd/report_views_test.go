@@ -490,3 +490,19 @@ func TestProjectViewIncludesVisibleHeadings(t *testing.T) {
 		t.Fatalf("unexpected project text: %s", out)
 	}
 }
+
+func TestTrashUsesThingsUntitledLabels(t *testing.T) {
+	setupMockState(t, []map[string]any{
+		makeTask("empty-task", "", inTrash),
+		makeProject("empty-project", "", inTrash),
+	})
+	flags := map[string]string{"filter": "trash"}
+	rows := runRows[[]ItemOutput](t, listCmd, nil, flags)
+	if len(rows) != 2 || rows[0].Title != "New Project" || rows[1].Title != "New To-Do" {
+		t.Fatalf("unexpected Trash titles: %+v", rows)
+	}
+	out := runText(t, listCmd, nil, flags)
+	if !strings.Contains(out, "New Project") || !strings.Contains(out, "New To-Do") {
+		t.Fatalf("unexpected Trash text: %s", out)
+	}
+}
