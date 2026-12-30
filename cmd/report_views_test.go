@@ -429,3 +429,17 @@ func TestSummaryResolvesAreaThroughHeading(t *testing.T) {
 		t.Fatalf("unexpected area totals: %+v", got.Areas)
 	}
 }
+
+func TestSummaryProjectOpenCountExcludesCancelled(t *testing.T) {
+	setupMockState(t, []map[string]any{
+		makeProject("project", "Project"),
+		makeTask("open", "Open", inProject("project")),
+		makeTask("cancelled", "Cancelled", inProject("project"), cancelled),
+		makeTask("complete", "Complete", inProject("project"), completed),
+	})
+	summary := runRows[summaryOutput](t, summaryCmd, nil, nil)
+	project := summary.UnassignedProjects[0]
+	if project.TasksTotal != 3 || project.TasksCompleted != 1 || project.TasksOpen != 1 {
+		t.Fatalf("unexpected project counts: %+v", project)
+	}
+}

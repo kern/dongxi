@@ -114,6 +114,8 @@ func runSummary(cmd *cobra.Command, args []string) error {
 
 	// Tag usage: tagUUID -> count of open tasks
 	tagCounts := map[string]int{}
+	areaOpenTasks := map[string]int{}
+	projectOpenTasks := map[string]int{}
 
 	for i := range s.items {
 		item := &s.items[i]
@@ -134,6 +136,8 @@ func runSummary(cmd *cobra.Command, args []string) error {
 		switch status {
 		case dongxi.TaskStatusOpen:
 			overview.OpenTasks++
+			areaOpenTasks[s.itemAreaID(item)]++
+			projectOpenTasks[s.parentProjectID(item)]++
 		case dongxi.TaskStatusCompleted:
 			overview.CompletedTasks++
 		case dongxi.TaskStatusCancelled:
@@ -278,7 +282,7 @@ func runSummary(cmd *cobra.Command, args []string) error {
 			Status:         "open",
 			TasksTotal:     total,
 			TasksCompleted: completed,
-			TasksOpen:      total - completed,
+			TasksOpen:      projectOpenTasks[item.uuid],
 			HasNotes:       dongxi.NoteText(item.fields[dongxi.FieldNote]) != "",
 		}
 
@@ -335,29 +339,6 @@ func runSummary(cmd *cobra.Command, args []string) error {
 			Title:     title,
 			TaskCount: tagCounts[item.uuid],
 		})
-	}
-
-	// Build areas output with projects and open task counts.
-	// Count open tasks per area.
-	areaOpenTasks := map[string]int{}
-	for i := range s.items {
-		item := &s.items[i]
-		if !item.isTaskEntity() {
-			continue
-		}
-		if toInt(item.fields[dongxi.FieldType]) != int(dongxi.TaskTypeTask) {
-			continue
-		}
-		if toBool(item.fields[dongxi.FieldTrashed]) || s.isOrphanedByTrashedParent(item) {
-			continue
-		}
-		if dongxi.TaskStatus(toInt(item.fields[dongxi.FieldStatus])) != dongxi.TaskStatusOpen {
-			continue
-		}
-		areaID := s.itemAreaID(item)
-		if areaID != "" {
-			areaOpenTasks[areaID]++
-		}
 	}
 
 	var areas []summaryArea
