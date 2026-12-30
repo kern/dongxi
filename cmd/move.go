@@ -34,7 +34,7 @@ Examples:
 func init() {
 	moveCmd.Flags().StringVar(&flagMoveArea, "area", "", "Area UUID (use \"\" to clear)")
 	moveCmd.Flags().StringVar(&flagMoveProject, "project", "", "Project UUID (use \"\" to clear)")
-	moveCmd.Flags().StringVar(&flagMoveDestination, "destination", "", "Destination: inbox, today, evening, or someday")
+	moveCmd.Flags().StringVar(&flagMoveDestination, "destination", "", "Destination: inbox, today, evening, anytime, or someday")
 	moveCmd.Flags().StringVar(&flagMoveHeading, "heading", "", "Heading UUID (use \"\" to clear)")
 }
 
@@ -123,7 +123,13 @@ func runMove(cmd *cobra.Command, args []string) error {
 			payload[dongxi.FieldScheduledDate] = nil
 			payload[dongxi.FieldTodayIndexRef] = nil
 			changes = append(changes, "destination -> inbox")
-		case "today", "anytime":
+		case "anytime":
+			payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
+			payload[dongxi.FieldScheduledDate] = nil
+			payload[dongxi.FieldTodayIndexRef] = nil
+			payload[dongxi.FieldStartBucket] = 0
+			changes = append(changes, "destination -> anytime")
+		case "today":
 			payload[dongxi.FieldDestination] = int(dongxi.TaskDestinationAnytime)
 			t := time.Now()
 			midnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix()
@@ -145,7 +151,7 @@ func runMove(cmd *cobra.Command, args []string) error {
 			payload[dongxi.FieldTodayIndexRef] = nil
 			changes = append(changes, "destination -> someday")
 		default:
-			return fmt.Errorf("unknown destination %q: must be inbox, today, evening, or someday", flagMoveDestination)
+			return fmt.Errorf("unknown destination %q: must be inbox, today, evening, anytime, or someday", flagMoveDestination)
 		}
 	}
 

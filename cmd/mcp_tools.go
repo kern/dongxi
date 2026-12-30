@@ -243,7 +243,7 @@ type mcpEditChecklistInput struct {
 
 func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 	addCLITool(s, r, toolAdd, "create_item", "Create a task, project, or heading.",
-		enums{"type": {"task", "project", "heading"}, "destination": {"inbox", "today", "someday"}},
+		enums{"type": {"task", "project", "heading"}, "destination": {"inbox", "today", "anytime", "someday"}},
 		func(in mcpCreateItemInput) (cliCall, error) {
 			tags, tagErr := joinList("tags", in.Tags)
 			checklist, listErr := joinList("checklist", in.Checklist)
@@ -300,7 +300,7 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 		})
 
 	addCLITool(s, r, toolChange, "move_item", "Move a task or project to another area, project, heading, or list.",
-		enums{"destination": {"inbox", "today", "evening", "someday"}},
+		enums{"destination": {"inbox", "today", "evening", "anytime", "someday"}},
 		func(in mcpMoveItemInput) (cliCall, error) {
 			a := cliArgs{"move"}
 			a.opt("area", in.Area)
@@ -326,7 +326,7 @@ func addMCPWriteTools(s *mcp.Server, r *mcpRunner) {
 	addCLITool(s, r, toolChange, "batch_update", "Apply many changes in one commit, including adding and removing tags and converting between tasks and projects. If any operation is invalid, nothing changes.",
 		enums{
 			"operations.op":          {"complete", "reopen", "cancel", "trash", "untrash", "move", "tag", "untag", "edit", "convert"},
-			"operations.destination": {"inbox", "today", "someday"},
+			"operations.destination": {"inbox", "today", "anytime", "someday"},
 			"operations.to":          {"task", "project"},
 		},
 		func(in mcpBatchInput) (cliCall, error) { return batchCall(in.Operations, in.DryRun) })
