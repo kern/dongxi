@@ -298,3 +298,40 @@ func TestExportOpenCSV(t *testing.T) {
 		t.Errorf("progress = %s/%s", done, total)
 	}
 }
+
+func TestAreaShowLater(t *testing.T) {
+	setNow(t)
+	setupMockState(t, []map[string]any{
+		makeArea("work", "Work"),
+		makeArea("home", "Home"),
+		makeTask("regular", "Regular", inArea("work"), anytime),
+		makeTask("future", "Future", inArea("work"), anytime, with(dongxi.FieldScheduledDate, utcDay("2026-03-12"))),
+		makeTask("repeat", "Repeat", inArea("work"), anytime, repeats(dongxi.FreqUnitDaily, 1)),
+		makeTask("other", "Other", inArea("home"), anytime, with(dongxi.FieldScheduledDate, utcDay("2026-03-11"))),
+		makeTask("someday", "Someday", inArea("work"), someday),
+	})
+	flags := map[string]string{"area": "work", "show-later": "true"}
+	rows := runRows[[]ItemOutput](t, listCmd, nil, flags)
+	var ids []string
+	for _, row := range rows {
+		ids = append(ids, row.UUID)
+	}
+	checkEqual(t, ids, []string{"regular", "repeat", "future", "someday"})
+	if !rows[1].Projected || rows[1].Scheduled != "2026-03-11" {
+		t.Fatalf("projected row = %+v", rows[1])
+	}
+	out := runText(t, listCmd, nil, flags)
+	if !strings.Contains(out, "--- Upcoming ---\n  Repeat  (2026-03-11)") ||
+		!strings.Contains(out, "Future  (2026-03-12)") {
+		t.Fatalf("missing Upcoming section in %s", out)
+	}
+	empty := runText(t, listCmd, nil, map[string]string{"area": "home", "show-later": "true"})
+	if !strings.Contains(empty, "Other  (2026-03-11)") {
+		t.Fatalf("missing scheduled to-do in %s", empty)
+	}
+	invalid := map[string]string{"show-later": "true"}
+	defer resetFlags(listCmd, invalid)
+	if err := runWithFlags(t, listCmd, nil, invalid); err == nil {
+		t.Fatal("expected --show-later to require an area")
+	}
+}

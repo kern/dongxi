@@ -17,6 +17,7 @@ var (
 	flagListProject string
 	flagListArea    string
 	flagListTag     string
+	flagListLater   bool
 )
 
 var listCmd = &cobra.Command{
@@ -40,6 +41,7 @@ func init() {
 	listCmd.Flags().StringVar(&flagListProject, "project", "", "Filter by project UUID or exact title")
 	listCmd.Flags().StringVar(&flagListArea, "area", "", "Filter by area UUID or exact title")
 	listCmd.Flags().StringVar(&flagListTag, "tag", "", "Filter by tag UUID or exact title, including nested and inherited tags")
+	listCmd.Flags().BoolVar(&flagListLater, "show-later", false, "Reveal upcoming items in the default area view")
 	rootCmd.AddCommand(listCmd)
 }
 
@@ -61,6 +63,9 @@ func runList(cmd *cobra.Command, args []string) error {
 	filter := strings.ToLower(flagListFilter)
 	defaultFilter := cmd != nil && !cmd.Flags().Changed("filter")
 	areaView := defaultFilter && flagListArea != "" && flagListProject == ""
+	if flagListLater && !areaView {
+		return fmt.Errorf("--show-later requires --area without --project or --filter")
+	}
 	if defaultFilter && (flagListProject != "" || flagListTag != "" || areaView) {
 		filter = "all"
 	}
@@ -250,6 +255,32 @@ func runList(cmd *cobra.Command, args []string) error {
 		})
 	}
 
+	laterAt := len(filtered)
+	if flagListLater {
+		repeatDates = make(map[string]scheduledTask)
+		var later []replayedItem
+		for _, date := range s.upcomingTasks(now) {
+			item := date.item
+			if date.repeating || s.itemAreaID(item) != areaUUID || s.parentProjectID(item) != "" ||
+				(!date.projected && toFloat(item.fields[dongxi.FieldScheduledDate]) == 0) ||
+				(tagScope != nil && !s.matchesTagView(item, tagScope)) {
+				continue
+			}
+			repeatDates[item.uuid] = date
+			later = append(later, *item)
+		}
+		if len(later) > 0 {
+			filtered = slices.DeleteFunc(filtered, func(item replayedItem) bool {
+				_, found := repeatDates[item.uuid]
+				return found
+			})
+			laterAt = sort.Search(len(filtered), func(i int) bool {
+				return toInt(filtered[i].fields[dongxi.FieldDestination]) == int(dongxi.TaskDestinationSomeday)
+			})
+			filtered = slices.Insert(filtered, laterAt, later...)
+		}
+	}
+
 	if flagJSON {
 		out := []ItemOutput{}
 		for _, t := range filtered {
@@ -267,6 +298,9 @@ func runList(cmd *cobra.Command, args []string) error {
 	lastHeading := ""
 	printedSomeday := false
 	for i, t := range filtered {
+		if _, later := repeatDates[t.uuid]; flagListLater && later && i == laterAt {
+			fmt.Println("\n  --- Upcoming ---")
+		}
 		if areaView && !printedSomeday && dongxi.TaskDestination(toInt(t.fields[dongxi.FieldDestination])) == dongxi.TaskDestinationSomeday {
 			if i > 0 {
 				fmt.Println()
@@ -286,7 +320,7 @@ func runList(cmd *cobra.Command, args []string) error {
 		if title == "" {
 			title = "(untitled)"
 		}
-		if date := repeatDates[t.uuid]; date.projected {
+		if date := repeatDates[t.uuid]; date.projected || (flagListLater && date.item != nil) {
 			title += "  (" + time.Unix(int64(date.sortDate), 0).UTC().Format("2006-01-02") + ")"
 		} else if date.repeating {
 			title += "  (waiting)"
